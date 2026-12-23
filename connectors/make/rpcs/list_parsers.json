@@ -1,0 +1,19 @@
+{
+  "name": "list_parsers",
+  "label": "List Parsers",
+  "connection": "foligrid_apikey",
+  "communication": {
+    "url": "/v1/parsers",
+    "method": "GET",
+    "qs": {
+      "status": "active"
+    },
+    "response": {
+      "iterate": "{{body.parsers}}",
+      "output": {
+        "label": "{{item.name}} ({{item.mode}})",
+        "value": "{{item.id}}"
+      }
+    }
+  }
+}

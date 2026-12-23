@@ -1,0 +1,48 @@
+{
+  "name": "watch_needs_review",
+  "label": "Watch Documents Needing Review",
+  "description": "Triggers when a document enters `needs_review` due to math cross-footing mismatch, duplicate candidate, price anomaly, or low confidence.",
+  "type": "instant_trigger",
+  "webhook": "new_document_hook",
+  "connection": "foligrid_apikey",
+  "parameters": [
+    {
+      "name": "parserId",
+      "type": "select",
+      "label": "Parser (Optional)",
+      "required": false,
+      "options": "rpc://list_parsers"
+    }
+  ],
+  "communication": {
+    "url": "/v1/documents",
+    "method": "GET",
+    "qs": {
+      "status": "needs_review",
+      "parserId": "{{parameters.parserId}}",
+      "limit": 25
+    },
+    "response": {
+      "iterate": "{{body.documents}}",
+      "output": "{{item}}",
+      "trigger": {
+        "id": "{{item.id}}",
+        "date": "{{item.updatedAt}}",
+        "type": "date",
+        "order": "desc"
+      }
+    }
+  },
+  "interface": [
+    { "name": "id", "type": "text", "label": "Document ID" },
+    { "name": "orgId", "type": "text", "label": "Organization ID" },
+    { "name": "parserId", "type": "text", "label": "Parser ID" },
+    { "name": "status", "type": "text", "label": "Status" },
+    { "name": "event", "type": "text", "label": "Webhook Event" },
+    { "name": "deliveryId", "type": "text", "label": "Webhook Delivery ID" },
+    { "name": "validation", "type": "collection", "label": "Validation" },
+    { "name": "extractedSummary", "type": "collection", "label": "Extracted Summary" },
+    { "name": "createdAt", "type": "date", "label": "Created At" },
+    { "name": "updatedAt", "type": "date", "label": "Updated At" }
+  ]
+}

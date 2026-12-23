@@ -1,0 +1,14 @@
+{
+  "name": "foligrid-zapier",
+  "version": "1.0.0",
+  "description": "Official FoliGrid Zapier CLI connector (REST Hooks + Document Extraction + Search)",
+  "private": true,
+  "type": "commonjs",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

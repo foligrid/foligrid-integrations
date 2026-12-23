@@ -1,0 +1,2747 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "FoliGrid API",
+    "version": "1.0.0",
+    "description": "FoliGrid Accounts Payable & Zero-Template Document Extraction API. Public REST endpoints under `/v1/*` authenticate with organization API keys (`Authorization: Bearer rp_live_...`) and enforce per-plan rate limits (`30 / 60 / 150 req/min`). Dashboard endpoints under `/api/*` authenticate with Firebase Auth ID Tokens. Mini-Tool endpoints under `/api/tools/*` are protected by Cloudflare Turnstile and IP rate limits.\n",
+    "contact": {
+      "name": "FoliGrid API Support",
+      "email": "support@foligrid.com",
+      "url": "https://foligrid.com/docs/api"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://api.foligrid.com",
+      "description": "Production Cloud Run API"
+    },
+    {
+      "url": "http://localhost:8080",
+      "description": "Local Go API server"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Parsers (v1)"
+    },
+    {
+      "name": "Documents (v1)"
+    },
+    {
+      "name": "REST Hooks (v1)"
+    },
+    {
+      "name": "Mini-Tools"
+    },
+    {
+      "name": "Dashboard API"
+    },
+    {
+      "name": "Health"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Liveness probe (Cloud Run primary)",
+        "operationId": "getHealth",
+        "responses": {
+          "200": {
+            "description": "Service is alive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/healthz": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "deprecated": true,
+        "summary": "Legacy liveness probe (use /health on Cloud Run)",
+        "description": "Deprecated for direct Cloud Run (*.run.app) calls because Google Frontend intercepts `/healthz`. Use `/health` for liveness checks in production.\n",
+        "operationId": "getHealthz",
+        "responses": {
+          "200": {
+            "description": "Service is alive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/readyz": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Readiness probe (verifies Firestore / Storage connectivity)",
+        "operationId": "getReadyz",
+        "responses": {
+          "200": {
+            "description": "Service is ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/parsers": {
+      "get": {
+        "tags": [
+          "Parsers (v1)"
+        ],
+        "summary": "List active parsers for the authenticated organization",
+        "operationId": "v1ListParsers",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "archived"
+              ],
+              "default": "active"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of parsers",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "parsers"
+                  ],
+                  "properties": {
+                    "parsers": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Parser"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Parsers (v1)"
+        ],
+        "summary": "Create a new parser (enforces plan maxActiveParsers)",
+        "operationId": "v1CreateParser",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateParserRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Parser created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Parser"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/v1/parsers/{id}/extract": {
+      "post": {
+        "tags": [
+          "Parsers (v1)"
+        ],
+        "summary": "Extract structured data from a PDF, image, or file URL using a parser",
+        "description": "Accepts either `multipart/form-data` (field `file`) or `application/json` (`fileUrl` + `filename`). Small native PDFs may return `200 OK` synchronously with the extracted Document; larger or scanned documents enqueue asynchronously and return `202 Accepted` with `documentId`.\n",
+        "operationId": "v1ExtractDocument",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Parser ID"
+          },
+          {
+            "name": "sync",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            },
+            "description": "Attempt synchronous execution for small native PDFs before falling back to 202 async."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "externalId": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "fileUrl"
+                ],
+                "properties": {
+                  "fileUrl": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "filename": {
+                    "type": "string"
+                  },
+                  "externalId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Document extracted synchronously",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Document queued for asynchronous extraction",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "documentId",
+                    "status"
+                  ],
+                  "properties": {
+                    "documentId": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "queued",
+                        "processing"
+                      ]
+                    },
+                    "pollUrl": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/QuotaExceeded"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "description": "Pre-flight validation failed (0 credits charged)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/v1/documents": {
+      "get": {
+        "tags": [
+          "Documents (v1)"
+        ],
+        "summary": "Search and list documents",
+        "operationId": "v1ListDocuments",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "queued",
+                "processing",
+                "ready",
+                "needs_review",
+                "failed_preflight",
+                "failed"
+              ]
+            }
+          },
+          {
+            "name": "parserId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "invoice_number",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Filter by normalized or raw invoice number (used by Zapier/Make Find Document)."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated list of documents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "documents"
+                  ],
+                  "properties": {
+                    "documents": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Document"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/v1/documents/{id}": {
+      "get": {
+        "tags": [
+          "Documents (v1)"
+        ],
+        "summary": "Retrieve a single document including extracted payload and bounding boxes",
+        "operationId": "v1GetDocument",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Document detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/v1/documents/{id}/export": {
+      "get": {
+        "tags": [
+          "Documents (v1)"
+        ],
+        "summary": "Export extracted document as XLSX, CSV, or JSON",
+        "operationId": "v1ExportDocument",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "xlsx",
+                "csv",
+                "json"
+              ],
+              "default": "json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Exported document payload",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentExportJson"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/v1/hooks": {
+      "post": {
+        "tags": [
+          "REST Hooks (v1)"
+        ],
+        "summary": "Subscribe a REST Hook (used by Zapier & Make instant triggers)",
+        "operationId": "v1CreateHook",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateHookRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "REST Hook subscription created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookHook"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/v1/hooks/{hookId}": {
+      "delete": {
+        "tags": [
+          "REST Hooks (v1)"
+        ],
+        "summary": "Unsubscribe a REST Hook",
+        "operationId": "v1DeleteHook",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hookId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Hook deleted"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/tools/{toolId}": {
+      "post": {
+        "tags": [
+          "Mini-Tools"
+        ],
+        "summary": "Execute an anonymous Free Mini-Tool preview (0-min file deletion, 24h TTL preview)",
+        "operationId": "runMiniTool",
+        "parameters": [
+          {
+            "name": "toolId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MiniToolId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file",
+                  "turnstileToken"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "turnstileToken": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Extraction preview generated and source file purged immediately",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MiniToolPreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "description": "Turnstile verification failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "File guardrail exceeded (page/size/password/corrupt)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/tools/previews/{previewId}": {
+      "get": {
+        "tags": [
+          "Mini-Tools"
+        ],
+        "summary": "Fetch an existing 24h TTL preview using its non-enumerable token",
+        "operationId": "getMiniToolPreview",
+        "parameters": [
+          {
+            "name": "previewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Public preview payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicPreview"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/api/parsers/from-preview": {
+      "post": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Convert a Mini-Tool preview into a live @inbox parser (1-click conversion)",
+        "operationId": "convertPreviewToParser",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "orgId",
+                  "previewId",
+                  "token"
+                ],
+                "properties": {
+                  "orgId": {
+                    "type": "string"
+                  },
+                  "previewId": {
+                    "type": "string"
+                  },
+                  "token": {
+                    "type": "string"
+                  },
+                  "parserName": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Live parser and imported sample document created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "parser",
+                    "document"
+                  ],
+                  "properties": {
+                    "parser": {
+                      "$ref": "#/components/schemas/Parser"
+                    },
+                    "document": {
+                      "$ref": "#/components/schemas/Document"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/api/orgs": {
+      "post": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Bootstrap a new organization with 14-day Trial credit bucket",
+        "operationId": "createOrg",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Organization created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organization"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}": {
+      "get": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Get organization settings and credit balance summary",
+        "operationId": "getOrg",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Organization detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organization"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Update organization settings (retentionPolicy, autoDeletePiiLogs, alerts)",
+        "operationId": "updateOrg",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOrgRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Organization updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organization"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Permanently delete organization, all GCS objects, indexes, watches, and optionally Auth user",
+        "operationId": "deleteOrg",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          },
+          {
+            "name": "deleteAuthAccount",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Organization deleted"
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/parsers": {
+      "get": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "List organization parsers",
+        "operationId": "listOrgParsers",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Parsers list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "parsers"
+                  ],
+                  "properties": {
+                    "parsers": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Parser"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Create organization parser",
+        "operationId": "createOrgParser",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateParserRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created parser",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Parser"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/parsers/{parserId}": {
+      "patch": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Update parser schema (Schema Lock append-only), normalization rules, or math validation",
+        "operationId": "updateOrgParser",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          },
+          {
+            "$ref": "#/components/parameters/ParserIdParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateParserRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated parser",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Parser"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Schema Lock breaking change requires confirmBreakingChange=true",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/documents/{docId}/view-url": {
+      "get": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Issue short-lived GCS Signed URL (<=15m) for Visual Click-to-Verify PDF.js viewer",
+        "operationId": "getDocumentViewUrl",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          },
+          {
+            "$ref": "#/components/parameters/DocIdParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Signed URL response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "url",
+                    "expiresAt",
+                    "purged"
+                  ],
+                  "properties": {
+                    "url": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uri"
+                    },
+                    "expiresAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "purged": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Raw PDF was purged under 0h or expired retention policy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "purged",
+                    "message"
+                  ],
+                  "properties": {
+                    "purged": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/documents/{docId}": {
+      "patch": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Edit extracted fields inline and re-run deterministic Math Cross-Footing",
+        "operationId": "updateDocumentFields",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          },
+          {
+            "$ref": "#/components/parameters/DocIdParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "extractedSummary"
+                ],
+                "properties": {
+                  "extractedSummary": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "markReady": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated document with recalculated validation state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/documents/{docId}/reparse": {
+      "post": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Free Re-parse (up to 2 free re-parses per document in 24h)",
+        "operationId": "reparseDocument",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          },
+          {
+            "$ref": "#/components/parameters/DocIdParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Re-parsed document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Document state ineligible or 2/24h free re-parse allowance exhausted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/documents/{docId}/vendor-memory": {
+      "post": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Save field hints, vendor aliases, and typical unit prices (\"Remember for this vendor\")",
+        "operationId": "saveVendorMemory",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          },
+          {
+            "$ref": "#/components/parameters/DocIdParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "canonicalVendorName"
+                ],
+                "properties": {
+                  "canonicalVendorName": {
+                    "type": "string"
+                  },
+                  "aliases": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "fieldHints": {
+                    "type": "object",
+                    "maxProperties": 10,
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Vendor memory updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorMemory"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/webhooks/dlq/retry": {
+      "post": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Replay one or all Dead-Letter Queue webhook deliveries",
+        "operationId": "retryWebhookDlq",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "deliveryId": {
+                    "type": "string"
+                  },
+                  "all": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Webhook replay queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "requeuedCount"
+                  ],
+                  "properties": {
+                    "requeuedCount": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/api-keys": {
+      "get": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "List API keys (prefixes only; raw key is never stored)",
+        "operationId": "listApiKeys",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of API keys",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "apiKeys"
+                  ],
+                  "properties": {
+                    "apiKeys": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ApiKey"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Create a new organization API key (`rp_live_...`, returned once)",
+        "operationId": "createApiKey",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "scopes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "API key created (includes one-time plaintext token)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "apiKey",
+                    "plainTextKey"
+                  ],
+                  "properties": {
+                    "apiKey": {
+                      "$ref": "#/components/schemas/ApiKey"
+                    },
+                    "plainTextKey": {
+                      "type": "string",
+                      "example": "rp_live_9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "rp_live_api_key",
+        "description": "Organization API key (`Authorization: Bearer rp_live_...`)."
+      },
+      "FirebaseAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Firebase Auth ID token for authenticated dashboard users."
+      }
+    },
+    "parameters": {
+      "OrgIdParam": {
+        "name": "orgId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "ParserIdParam": {
+        "name": "parserId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "DocIdParam": {
+        "name": "docId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "headers": {
+      "RateLimitLimit": {
+        "description": "Plan request limit per minute (30, 60, or 150).",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "RateLimitRemaining": {
+        "description": "Remaining requests in current 60s window.",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "RateLimitReset": {
+        "description": "Unix epoch timestamp when rate limit window resets.",
+        "schema": {
+          "type": "integer"
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Invalid request payload",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Missing or invalid credentials",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "QuotaExceeded": {
+        "description": "Organization credit balance insufficient",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Forbidden or plan limit reached",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Resource not found",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "Per-plan or per-IP rate limit exceeded",
+        "headers": {
+          "Retry-After": {
+            "schema": {
+              "type": "integer"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "HealthResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "mode"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "api",
+              "worker"
+            ]
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "required": [
+          "error",
+          "code"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "PlanId": {
+        "type": "string",
+        "enum": [
+          "trial",
+          "starter",
+          "growth",
+          "scale"
+        ]
+      },
+      "RetentionPolicy": {
+        "type": "string",
+        "enum": [
+          "0h",
+          "24h",
+          "30d",
+          "180d",
+          "365d"
+        ]
+      },
+      "MiniToolId": {
+        "type": "string",
+        "enum": [
+          "invoice-pdf-to-excel",
+          "pdf-table-to-excel",
+          "email-eml-parser",
+          "purchase-order-parser",
+          "receipt-to-csv",
+          "bol-packing-slip-parser",
+          "pdf-to-json-schema"
+        ]
+      },
+      "BoundingBox": {
+        "type": "object",
+        "required": [
+          "page",
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "x": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "y": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "w": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "h": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      },
+      "NormalizationRule": {
+        "type": "object",
+        "required": [
+          "field",
+          "rule"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string",
+            "enum": [
+              "date_iso8601",
+              "currency_iso4217",
+              "decimal_normalize",
+              "trim_whitespace",
+              "regex_extract",
+              "vendor_alias_map"
+            ]
+          },
+          "locale": {
+            "type": "string"
+          },
+          "pattern": {
+            "type": "string"
+          },
+          "replacement": {
+            "type": "string"
+          },
+          "aliasMap": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SchemaField": {
+        "type": "object",
+        "required": [
+          "key",
+          "type"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "string",
+              "number",
+              "integer",
+              "boolean",
+              "date",
+              "currency",
+              "array",
+              "object"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/components/schemas/SchemaField"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "MathValidationConfig": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "tolerance"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "tolerance": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      },
+      "Parser": {
+        "type": "object",
+        "required": [
+          "id",
+          "orgId",
+          "name",
+          "slug",
+          "inboundAddress",
+          "mode",
+          "schemaVersion",
+          "schemaLocked",
+          "fields",
+          "normalizationRules",
+          "mathValidation",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "orgId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "inboundAddress": {
+            "type": "string",
+            "format": "email"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "ap_invoice",
+              "ap_po",
+              "custom"
+            ]
+          },
+          "schemaVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "schemaLocked": {
+            "type": "boolean"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SchemaField"
+            }
+          },
+          "normalizationRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NormalizationRule"
+            }
+          },
+          "mathValidation": {
+            "$ref": "#/components/schemas/MathValidationConfig"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "archived"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ParserWebhookConfigInput": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "secret": {
+            "type": "string"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CreateParserRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "mode"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "ap_invoice",
+              "ap_po",
+              "custom"
+            ]
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SchemaField"
+            }
+          },
+          "normalizationRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NormalizationRule"
+            }
+          },
+          "mathValidation": {
+            "$ref": "#/components/schemas/MathValidationConfig"
+          },
+          "schemaLocked": {
+            "type": "boolean",
+            "default": true
+          },
+          "webhook": {
+            "$ref": "#/components/schemas/ParserWebhookConfigInput"
+          }
+        }
+      },
+      "UpdateParserRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SchemaField"
+            }
+          },
+          "normalizationRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NormalizationRule"
+            }
+          },
+          "mathValidation": {
+            "$ref": "#/components/schemas/MathValidationConfig"
+          },
+          "schemaLocked": {
+            "type": "boolean"
+          },
+          "confirmBreakingChange": {
+            "type": "boolean",
+            "default": false
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "archived"
+            ]
+          },
+          "webhook": {
+            "$ref": "#/components/schemas/ParserWebhookConfigInput"
+          }
+        }
+      },
+      "DocumentValidation": {
+        "type": "object",
+        "required": [
+          "mathPassed",
+          "mathDiff",
+          "minConfidence",
+          "flags"
+        ],
+        "properties": {
+          "mathPassed": {
+            "type": "boolean"
+          },
+          "mathDiff": {
+            "type": "number"
+          },
+          "minConfidence": {
+            "type": "number"
+          },
+          "flags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "MATH_MISMATCH",
+                "LOW_CONFIDENCE",
+                "DUPLICATE_CANDIDATE",
+                "PRICE_ANOMALY",
+                "MISSING_REQUIRED_FIELD",
+                "SCHEMA_MISMATCH"
+              ]
+            }
+          }
+        }
+      },
+      "ModelTrace": {
+        "type": "object",
+        "required": [
+          "route",
+          "tierUsed",
+          "provider",
+          "model",
+          "latencyMs",
+          "estimatedCostUsd"
+        ],
+        "properties": {
+          "route": {
+            "type": "string",
+            "enum": [
+              "native_text",
+              "vision",
+              "email_body"
+            ]
+          },
+          "tierUsed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "poppler",
+              "gemini",
+              "openrouter_deepseek",
+              "docai_deepseek"
+            ]
+          },
+          "model": {
+            "type": "string"
+          },
+          "latencyMs": {
+            "type": "integer"
+          },
+          "estimatedCostUsd": {
+            "type": "number"
+          }
+        }
+      },
+      "Document": {
+        "type": "object",
+        "required": [
+          "id",
+          "orgId",
+          "parserId",
+          "source",
+          "status",
+          "pageCount",
+          "creditsCharged",
+          "freeReparsesUsed24h",
+          "validation",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "orgId": {
+            "type": "string"
+          },
+          "parserId": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "email",
+              "upload",
+              "api",
+              "drive_watch",
+              "gmail_watch",
+              "minitool_import"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "processing",
+              "ready",
+              "needs_review",
+              "failed_preflight",
+              "failed"
+            ]
+          },
+          "errorCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pageCount": {
+            "type": "integer"
+          },
+          "creditsCharged": {
+            "type": "integer"
+          },
+          "freeReparsesUsed24h": {
+            "type": "integer"
+          },
+          "reparseWindowStart": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "messageId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vendorHash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "normalizedInvoiceNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grandTotalCents": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "duplicateOfDocId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "validation": {
+            "$ref": "#/components/schemas/DocumentValidation"
+          },
+          "modelTrace": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ModelTrace"
+              }
+            ]
+          },
+          "extractedSummary": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true
+          },
+          "bboxes": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/BoundingBox"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BoundingBox"
+                  }
+                }
+              ]
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DocumentExportJson": {
+        "type": "object",
+        "required": [
+          "documentId",
+          "parserId",
+          "status",
+          "headers",
+          "lineItems"
+        ],
+        "properties": {
+          "documentId": {
+            "type": "string"
+          },
+          "parserId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "lineItems": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "validation": {
+            "$ref": "#/components/schemas/DocumentValidation"
+          }
+        }
+      },
+      "CreateHookRequest": {
+        "type": "object",
+        "required": [
+          "targetUrl",
+          "event"
+        ],
+        "properties": {
+          "targetUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "event": {
+            "type": "string",
+            "enum": [
+              "document.ready",
+              "document.needs_review"
+            ]
+          },
+          "parserId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "WebhookHook": {
+        "type": "object",
+        "required": [
+          "hookId",
+          "targetUrl",
+          "event",
+          "active",
+          "createdAt"
+        ],
+        "properties": {
+          "hookId": {
+            "type": "string"
+          },
+          "targetUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "event": {
+            "type": "string",
+            "enum": [
+              "document.ready",
+              "document.needs_review"
+            ]
+          },
+          "parserId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PublicPreview": {
+        "type": "object",
+        "required": [
+          "previewId",
+          "toolId",
+          "schema",
+          "extracted",
+          "validation",
+          "createdAt",
+          "expiresAt"
+        ],
+        "properties": {
+          "previewId": {
+            "type": "string"
+          },
+          "toolId": {
+            "$ref": "#/components/schemas/MiniToolId"
+          },
+          "schema": {
+            "type": "object",
+            "required": [
+              "mode",
+              "fields"
+            ],
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "ap_invoice",
+                  "ap_po",
+                  "custom"
+                ]
+              },
+              "fields": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SchemaField"
+                }
+              },
+              "normalizationRules": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/NormalizationRule"
+                }
+              },
+              "mathValidation": {
+                "$ref": "#/components/schemas/MathValidationConfig"
+              }
+            }
+          },
+          "extracted": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "bboxes": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/BoundingBox"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BoundingBox"
+                  }
+                }
+              ]
+            }
+          },
+          "validation": {
+            "$ref": "#/components/schemas/DocumentValidation"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MiniToolPreviewResponse": {
+        "type": "object",
+        "required": [
+          "previewId",
+          "token",
+          "preview"
+        ],
+        "properties": {
+          "previewId": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "preview": {
+            "$ref": "#/components/schemas/PublicPreview"
+          }
+        }
+      },
+      "Organization": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "planId",
+          "planStatus",
+          "monthlyQuota",
+          "rolloverCapMultiplier",
+          "maxActiveParsers",
+          "retentionPolicy",
+          "autoDeletePiiLogs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "planId": {
+            "$ref": "#/components/schemas/PlanId"
+          },
+          "planStatus": {
+            "type": "string",
+            "enum": [
+              "trialing",
+              "active",
+              "past_due",
+              "canceled"
+            ]
+          },
+          "billingProvider": {
+            "type": "string",
+            "enum": [
+              "none",
+              "stripe",
+              "paddle",
+              "lemonsqueezy"
+            ]
+          },
+          "monthlyQuota": {
+            "type": "integer"
+          },
+          "rolloverCapMultiplier": {
+            "type": "integer"
+          },
+          "maxActiveParsers": {
+            "type": "integer"
+          },
+          "retentionPolicy": {
+            "$ref": "#/components/schemas/RetentionPolicy"
+          },
+          "autoDeletePiiLogs": {
+            "type": "boolean"
+          },
+          "availableCredits": {
+            "type": "integer"
+          },
+          "currentPeriodStart": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "currentPeriodEnd": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "UpdateOrgRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "retentionPolicy": {
+            "$ref": "#/components/schemas/RetentionPolicy"
+          },
+          "autoDeletePiiLogs": {
+            "type": "boolean"
+          },
+          "alertConfig": {
+            "type": "object",
+            "properties": {
+              "emails": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "email"
+                }
+              },
+              "notifyOnMathFail": {
+                "type": "boolean"
+              },
+              "notifyOnDuplicate": {
+                "type": "boolean"
+              },
+              "notifyOnWebhookDlq": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      },
+      "VendorMemory": {
+        "type": "object",
+        "required": [
+          "vendorKey",
+          "canonicalVendorName",
+          "aliases",
+          "fieldHints",
+          "correctionCount",
+          "updatedAt"
+        ],
+        "properties": {
+          "vendorKey": {
+            "type": "string"
+          },
+          "canonicalVendorName": {
+            "type": "string"
+          },
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fieldHints": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "typicalUnitPrices": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "required": [
+                "avgCents",
+                "sampleCount"
+              ],
+              "properties": {
+                "avgCents": {
+                  "type": "integer"
+                },
+                "sampleCount": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "correctionCount": {
+            "type": "integer"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ApiKey": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "prefix",
+          "scopes",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "lastUsedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "revokedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    }
+  }
+}

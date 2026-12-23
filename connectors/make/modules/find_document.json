@@ -1,0 +1,67 @@
+{
+  "name": "find_document",
+  "label": "Find Document",
+  "description": "Search extracted documents by invoice number, parser, or status.",
+  "type": "search",
+  "connection": "foligrid_apikey",
+  "parameters": [
+    {
+      "name": "invoice_number",
+      "type": "text",
+      "label": "Invoice Number",
+      "required": false
+    },
+    {
+      "name": "parserId",
+      "type": "select",
+      "label": "Parser",
+      "required": false,
+      "options": "rpc://list_parsers"
+    },
+    {
+      "name": "status",
+      "type": "select",
+      "label": "Status",
+      "required": false,
+      "options": [
+        { "label": "Ready (Verified)", "value": "ready" },
+        { "label": "Needs Review", "value": "needs_review" },
+        { "label": "Queued", "value": "queued" },
+        { "label": "Processing", "value": "processing" },
+        { "label": "Failed Preflight", "value": "failed_preflight" },
+        { "label": "Failed", "value": "failed" }
+      ]
+    },
+    {
+      "name": "limit",
+      "type": "uinteger",
+      "label": "Limit",
+      "default": 25,
+      "required": false
+    }
+  ],
+  "communication": {
+    "url": "/v1/documents",
+    "method": "GET",
+    "qs": {
+      "invoice_number": "{{parameters.invoice_number}}",
+      "parserId": "{{parameters.parserId}}",
+      "status": "{{parameters.status}}",
+      "limit": "{{ifempty(parameters.limit, 25)}}"
+    },
+    "response": {
+      "iterate": "{{body.documents}}",
+      "output": "{{item}}"
+    }
+  },
+  "interface": [
+    { "name": "id", "type": "text", "label": "Document ID" },
+    { "name": "parserId", "type": "text", "label": "Parser ID" },
+    { "name": "status", "type": "text", "label": "Status" },
+    { "name": "normalizedInvoiceNumber", "type": "text", "label": "Normalized Invoice Number" },
+    { "name": "grandTotalCents", "type": "number", "label": "Grand Total (Cents)" },
+    { "name": "currency", "type": "text", "label": "Currency" },
+    { "name": "validation", "type": "collection", "label": "Validation" },
+    { "name": "extractedSummary", "type": "collection", "label": "Extracted Summary" }
+  ]
+}

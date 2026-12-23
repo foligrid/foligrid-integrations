@@ -1,0 +1,47 @@
+{
+  "name": "new_document_hook",
+  "label": "FoliGrid Document Event Hook",
+  "type": "web",
+  "connection": "foligrid_apikey",
+  "parameters": [
+    {
+      "name": "event",
+      "type": "select",
+      "label": "Event",
+      "required": true,
+      "default": "document.ready",
+      "options": [
+        { "label": "Document Ready (Verified)", "value": "document.ready" },
+        { "label": "Document Needs Review", "value": "document.needs_review" }
+      ]
+    },
+    {
+      "name": "parserId",
+      "type": "select",
+      "label": "Parser (Optional)",
+      "required": false,
+      "options": "rpc://list_parsers"
+    }
+  ],
+  "attach": {
+    "url": "/v1/hooks",
+    "method": "POST",
+    "body": {
+      "targetUrl": "{{webhook.url}}",
+      "event": "{{parameters.event}}",
+      "parserId": "{{parameters.parserId}}"
+    },
+    "response": {
+      "data": {
+        "hookId": "{{body.hookId}}"
+      }
+    }
+  },
+  "detach": {
+    "url": "/v1/hooks/{{webhook.hookId}}",
+    "method": "DELETE"
+  },
+  "communication": {
+    "output": "{{body}}"
+  }
+}

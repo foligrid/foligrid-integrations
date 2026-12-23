@@ -1,0 +1,63 @@
+{
+  "name": "extract_document",
+  "label": "Extract Document",
+  "description": "Submit a PDF or image URL to a FoliGrid parser for AP extraction.",
+  "type": "action",
+  "connection": "foligrid_apikey",
+  "parameters": [
+    {
+      "name": "parserId",
+      "type": "select",
+      "label": "Parser",
+      "required": true,
+      "options": "rpc://list_parsers"
+    },
+    {
+      "name": "fileUrl",
+      "type": "url",
+      "label": "File URL",
+      "required": true
+    },
+    {
+      "name": "filename",
+      "type": "text",
+      "label": "Filename",
+      "required": false
+    },
+    {
+      "name": "externalId",
+      "type": "text",
+      "label": "External Reference ID",
+      "required": false
+    },
+    {
+      "name": "sync",
+      "type": "boolean",
+      "label": "Synchronous When Possible",
+      "default": true,
+      "required": false
+    }
+  ],
+  "communication": {
+    "url": "/v1/parsers/{{parameters.parserId}}/extract",
+    "method": "POST",
+    "qs": {
+      "sync": "{{parameters.sync}}"
+    },
+    "body": {
+      "fileUrl": "{{parameters.fileUrl}}",
+      "filename": "{{parameters.filename}}",
+      "externalId": "{{parameters.externalId}}"
+    },
+    "response": {
+      "output": "{{body}}"
+    }
+  },
+  "interface": [
+    { "name": "id", "type": "text", "label": "Document ID" },
+    { "name": "documentId", "type": "text", "label": "Queued Document ID" },
+    { "name": "status", "type": "text", "label": "Status" },
+    { "name": "validation", "type": "collection", "label": "Validation" },
+    { "name": "extractedSummary", "type": "collection", "label": "Extracted Summary" }
+  ]
+}

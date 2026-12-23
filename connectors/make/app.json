@@ -1,0 +1,32 @@
+{
+  "name": "foligrid",
+  "label": "FoliGrid",
+  "version": 1,
+  "description": "Zero-template Accounts Payable PDF & email document extraction with math cross-footing, duplicate detection, and [0..1] click-to-verify metadata.",
+  "theme": "#0F172A",
+  "language": "en",
+  "countries": ["us"],
+  "private": false,
+  "audience": "countries",
+  "base": {
+    "baseUrl": "https://api.foligrid.com",
+    "headers": {
+      "Authorization": "Bearer {{connection.apiKey}}",
+      "Content-Type": "application/json"
+    },
+    "response": {
+      "error": {
+        "message": "[{{statusCode}}] {{body.error}} ({{body.code}})"
+      }
+    }
+  },
+  "connections": ["foligrid_apikey"],
+  "modules": [
+    "extract_document",
+    "find_document",
+    "watch_verified_documents",
+    "watch_needs_review"
+  ],
+  "rpcs": ["list_parsers"],
+  "webhooks": ["new_document_hook"]
+}

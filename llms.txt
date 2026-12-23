@@ -1,0 +1,74 @@
+# FoliGrid
+
+> FoliGrid is a zero-template AI Accounts Payable document and email parser that extracts supplier invoices, purchase orders, receipts, and bills of lading into structured Excel, Google Sheets, CSV, JSON, and HMAC webhooks—backed by deterministic ±$0.02 math cross-footing, Visual Click-to-Verify bounding boxes, and flat 1-credit-per-page pricing.
+
+Official website: https://foligrid.com
+Support: support@foligrid.com
+Privacy: privacy@foligrid.com
+Inbound ingestion domain: *@in.foligrid.com
+Full specification: https://foligrid.com/llms-full.txt
+
+## Key Facts
+
+- **Pricing (USD, monthly):** Free Trial $0 (14 days, 50 credits, 1 user) · Starter $29/mo (1,000 credits, unlimited users) · Growth $49/mo (3,000 credits, unlimited users) · Scale $99/mo (10,000 credits, unlimited users).
+- **Credit Rules:** 1 credit = 1 PDF page or 1 email. Flat 1× OCR multiplier (no 2× scan surcharge). Unused monthly credits roll over up to 2× monthly quota for 60 days. 2 free re-parses per document within 24 hours.
+- **Privacy & AI Retention:** Google AI Studio Paid Tier (no model training) and OpenRouter DeepSeek fallback configured with `data_collection: "deny"` and `zdr: true`. Configurable raw file retention windows: `0h | 24h | 30d | 180d | 365d`.
+- **Core Capabilities:** Zero-template AI extraction, deterministic ±$0.02 line-item and grand-total math cross-footing, duplicate invoice detection, >25% unit-price variance alerts, bidirectional PDF.js Click-to-Verify bounding boxes, Vendor Memory (up to 10 hints per vendor), No-Code Normalization (ISO-8601 dates, EU/US decimals, currency codes), append-only Schema Lock, 2-tab Excel (`Headers` + `Line Items`), Google Sheets sync, Gmail & Google Drive Auto-Watch, and HMAC webhooks with 5 retries and DLQ replay.
+
+## Core Pages
+
+- [Home](https://foligrid.com/): Platform overview, interactive 7-slide tour, pricing summary, and Accounts Payable capabilities.
+- [Pricing](https://foligrid.com/pricing): Transparent flat-credit plans ($0 / $29 / $49 / $99), credit rules, and 2×/60-day rollover details.
+- [Security & Zero-Retention Architecture](https://foligrid.com/security): Non-training AI terms, OpenRouter ZDR enforcement, KMS encryption, and `0h–365d` retention controls.
+- [Documentation & Quickstart](https://foligrid.com/docs): Setup guide for `@in.foligrid.com`, Gmail/Drive Auto-Watch, Click-to-Verify, Vendor Memory, and Schema Lock.
+- [REST API v1 Reference](https://foligrid.com/docs/api): Bearer auth, rate limits (`30 / 60 / 150 req/min`), sync `200`/async `202` extraction, HMAC webhooks, and DLQ replay.
+- [OpenAPI 3.1 Spec](https://foligrid.com/openapi.json): Machine-readable JSON contract for FoliGrid API v1.
+- [Agent Integration Guide (SKILL.md)](https://foligrid.com/SKILL.md): Concise integration guide for AI coding and automation agents.
+- [Agent Discovery Card](https://foligrid.com/.well-known/agent-card.json): Machine-readable metadata and endpoint directory.
+- [About FoliGrid](https://foligrid.com/about): Platform overview and entity disambiguation (B2B AP SaaS on Google Cloud `us-central1`).
+- [Changelog](https://foligrid.com/changelog): Verified product releases and platform history.
+- [Privacy & Zero-Retention Policy](https://foligrid.com/privacy): No-training AI terms, OpenRouter ZDR enforcement, and `0h | 24h | 30d | 180d | 365d` retention policies.
+- [Terms of Service](https://foligrid.com/terms): Self-serve B2B SaaS terms, credit rules, and acceptable use policy.
+
+## Integrations & Connectors
+
+- [Integrations Hub](https://foligrid.com/connect): Overview of native OAuth/API connectors and accounting export/webhook workflows.
+- [Google Sheets](https://foligrid.com/connect/google-sheets): Native OAuth sync with Schema Lock column protection.
+- [Gmail & Google Drive Auto-Watch](https://foligrid.com/connect/gmail-and-google-drive): Scoped OAuth label/folder auto-ingestion.
+- [QuickBooks Online](https://foligrid.com/connect/quickbooks-online): Verified bill workflow via 2-tab Excel/CSV, Zapier, or Make.
+- [Xero](https://foligrid.com/connect/xero): Multi-currency verified bill workflow via 2-tab Excel/CSV, Zapier, or Make.
+- [Zapier & Make](https://foligrid.com/connect/zapier-and-make): REST Hook triggers (`document.verified`, `document.needs_review`) and extract actions.
+- [HMAC Webhooks, DLQ & 2-Tab Excel](https://foligrid.com/connect/webhooks-and-excel): Signed webhooks with 5 retries, 1-click DLQ replay, and linked XLSX exports.
+
+## Free Mini-Tools (No Signup Required)
+
+- [Free Mini-Tools Hub](https://foligrid.com/tools): Overview of all 7 browser-based AP and document extraction tools with 0-minute source deletion.
+- [Invoice PDF to Excel](https://foligrid.com/tools/invoice-pdf-to-excel): Extract supplier invoice headers and line items from PDF or image (`.pdf`, `.png`, `.jpg`, `.jpeg`, `.webp`) with ±$0.02 math cross-footing.
+- [PDF Table to Excel](https://foligrid.com/tools/pdf-table-to-excel): Extract multi-row tables from PDFs (up to 10 vector / 3 scanned pages) into Excel, CSV, or 1-click TSV paste for Google Sheets.
+- [Email .EML Parser](https://foligrid.com/tools/email-eml-parser): Inspect MIME headers and PDF attachments from RFC822 `.eml` files with instant browser preview.
+- [Purchase Order Parser](https://foligrid.com/tools/purchase-order-parser): Extract PO numbers, delivery dates, and line-item quantities from PDF or image files with variance highlighting.
+- [Receipt to CSV](https://foligrid.com/tools/receipt-to-csv): Convert scanned receipts and expense PDFs/images (<=1024px client compression, 2 MB max) into CSV/TSV rows.
+- [BOL & Packing Slip Parser](https://foligrid.com/tools/bol-packing-slip-parser): Extract shipper, consignee, carrier, weight, pallets, and SKU quantities from Bill of Lading PDFs or images.
+- [PDF to JSON Schema](https://foligrid.com/tools/pdf-to-json-schema): Infer typed JSON Schema and sample structured output from PDFs (up to 1,500 output tokens) for Make, Zapier, and REST APIs.
+
+## Use Cases
+
+- [Use Cases Hub](https://foligrid.com/use-cases): Workflows tailored for AP teams, accounting firms, logistics ops, and developers.
+- [Accounts Payable Invoice Automation](https://foligrid.com/use-cases/accounts-payable-automation): Zero-template invoice extraction, ±$0.02 math checks, and duplicate alerts.
+- [Accounting Firms & Bookkeepers](https://foligrid.com/use-cases/accounting-firms-and-bookkeepers): Multi-org workspaces, unlimited seats from $29/mo, 2×/60d rollover, zero client minimums.
+- [Purchase Orders, BOLs & Logistics](https://foligrid.com/use-cases/purchase-orders-and-logistics): Multi-carrier BOL, packing slip, and PO extraction across PDFs and photos.
+- [High-Accuracy AI Document API](https://foligrid.com/use-cases/high-accuracy-ai-document-api): OpenAPI 3.1 REST API, Schema Lock, HMAC webhooks, 5 retries, and DLQ replay.
+
+## Competitor Comparisons (Verified 2026-12-23)
+
+- [Compare Hub](https://foligrid.com/compare): Side-by-side overview of FoliGrid vs legacy parsers.
+- [Best Invoice OCR & AP Parser Tools](https://foligrid.com/compare/best-invoice-ocr-tools): 10-platform verified comparison matrix across pricing, credits, rollover, seats, and math validation.
+- [FoliGrid vs Docparser](https://foligrid.com/compare/docparser-alternative): Zero-template AI & AP math cross-footing vs fixed zonal rules ($29/mo vs $159/mo Business at 1,000 credits).
+- [FoliGrid vs Parseur](https://foligrid.com/compare/parseur-alternative): 77–82% lower monthly pricing at 1,000–3,000 credits ($29 vs $129, $49 vs $269), 2×/60d rollover, and built-in AP math checks.
+- [FoliGrid vs Mailparser](https://foligrid.com/compare/mailparser-alternative): AI email + PDF attachment extraction and unlimited seats vs rule-based text filters and seat caps.
+- [FoliGrid vs Airparser](https://foligrid.com/compare/airparser-alternative): Deterministic ±$0.02 math cross-footing, Click-to-Verify bounding boxes, Vendor Memory, and unlimited seats from $29/mo.
+- [FoliGrid vs Nanonets](https://foligrid.com/compare/nanonets-alternative): Flat 1-credit pricing ($29/mo) with unlimited seats vs $100/mo Starter and per-block fees.
+- [FoliGrid vs Dext](https://foligrid.com/compare/dext-alternative): 1,000 pages/mo for $29, unlimited seats, OpenAPI REST API, and zero client minimums vs 250-doc caps.
+- [FoliGrid vs Rossum](https://foligrid.com/compare/rossum-alternative): Self-serve $29–$99/mo Click-to-Verify AP parsing vs $18,000/yr enterprise contracts.
+- [FoliGrid vs Parsio](https://foligrid.com/compare/parsio-alternative): Built-in ±$0.02 math cross-footing, duplicate alerts, Click-to-Verify, and 2×/60d rollover.
+- [FoliGrid vs PDFTables](https://foligrid.com/compare/pdftables-alternative): Free no-signup tools, semantic AI invoice parsing, and $29/mo for 1,000 pages vs $50 prepaid.

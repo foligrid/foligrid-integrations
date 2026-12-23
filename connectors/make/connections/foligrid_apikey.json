@@ -1,0 +1,35 @@
+{
+  "name": "foligrid_apikey",
+  "label": "FoliGrid API Key",
+  "type": "apiKey",
+  "parameters": [
+    {
+      "name": "apiKey",
+      "type": "password",
+      "label": "API Key",
+      "required": true,
+      "help": "Organization API key (`rp_live_...`) generated in FoliGrid -> Integrations -> API Keys."
+    },
+    {
+      "name": "baseUrl",
+      "type": "url",
+      "label": "API Base URL",
+      "default": "https://api.foligrid.com",
+      "required": false
+    }
+  ],
+  "communication": {
+    "url": "{{ifempty(parameters.baseUrl, 'https://api.foligrid.com')}}/v1/parsers",
+    "method": "GET",
+    "headers": {
+      "Authorization": "Bearer {{parameters.apiKey}}"
+    },
+    "response": {
+      "valid": "{{statusCode == 200}}",
+      "metadata": {
+        "type": "text",
+        "value": "FoliGrid API ({{length(body.parsers)}} parsers)"
+      }
+    }
+  }
+}
