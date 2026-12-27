@@ -86,14 +86,23 @@ async function request(apiKey, path, body) {
   }
 }
 
-function routingResult(documentId, status, validation, errorCode) {
+function routingResult(
+  documentId,
+  status,
+  validation,
+  errorCode,
+  { deletionPending = false, duplicateOfDocId = null } = {},
+) {
   const observedFlags = Array.isArray(validation?.flags) ? validation.flags : null;
   const mathStatus = mathStatuses.has(validation?.mathStatus) ? validation.mathStatus : null;
+  const hasDuplicateLink = typeof duplicateOfDocId === "string" && duplicateOfDocId.trim() !== "";
   let route = "stop";
-  if (pendingStatuses.has(status)) {
+  if (deletionPending === true) {
+    route = "stop";
+  } else if (pendingStatuses.has(status)) {
     route = "await_result";
   } else if (resultStatuses.has(status)) {
-    route = status === "ready" && mathStatus === "verified" && observedFlags?.length === 0
+    route = status === "ready" && mathStatus === "verified" && observedFlags?.length === 0 && !hasDuplicateLink
       ? "ready_for_delivery"
       : "manual_review";
   }
@@ -113,7 +122,10 @@ function documentResult(data) {
       !(pendingStatuses.has(data.status) || resultStatuses.has(data.status) || stoppedStatuses.has(data.status))) {
     throw new Error("FoliGrid returned an invalid document response.");
   }
-  return routingResult(data.id, data.status, data.validation, data.errorCode);
+  return routingResult(data.id, data.status, data.validation, data.errorCode, {
+    deletionPending: data.deletionPending === true,
+    duplicateOfDocId: data.duplicateOfDocId,
+  });
 }
 
 export async function submitExtraction({ apiKey, parserId, fileUrl, filename, externalId, sync }) {
@@ -179,7 +191,9 @@ export async function getDocument({ apiKey, documentId, includeExtractedData }) 
   const result = documentResult(data);
   if (result.documentId !== id) throw new Error("FoliGrid returned a result that did not match the requested document ID.");
   if (includeExtractedData === true) {
-    result.extractedData = resultStatuses.has(result.status) ? extractedData(data.extractedSummary, apiKey) : null;
+    result.extractedData = data.deletionPending !== true && resultStatuses.has(result.status)
+      ? extractedData(data.extractedSummary, apiKey)
+      : null;
   }
   return result;
 }

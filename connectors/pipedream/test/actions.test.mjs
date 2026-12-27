@@ -142,6 +142,8 @@ for (const [label, documentOverrides, route] of [
   ["ready with an unknown flag", { validation: { mathStatus: "verified", flags: [fileUrl] } }, "manual_review"],
   ["ready with a known flag", { validation: { mathStatus: "verified", flags: ["LOW_CONFIDENCE"] } }, "manual_review"],
   ["explicit review despite verified math", { status: "needs_review" }, "manual_review"],
+  ["ready with deletion pending", { deletionPending: true }, "stop"],
+  ["ready with linked duplicate", { duplicateOfDocId: "doc_orig_1" }, "manual_review"],
   ["rejected duplicate", { status: "rejected_duplicate" }, "stop"],
   ["failed extraction", { status: "failed" }, "stop"],
 ]) {
@@ -152,6 +154,13 @@ for (const [label, documentOverrides, route] of [
     assert.ok(!JSON.stringify(result).includes(fileUrl));
   });
 }
+
+test("withholds extracted values and stops when deletionPending is true", async (t) => {
+  mockFetch(t, Response.json(document({ deletionPending: true })));
+  const result = await run("get-document", { ...lookupProps, includeExtractedData: true });
+  assert.equal(result.route, "stop");
+  assert.equal(result.extractedData, null);
+});
 
 test("keeps extracted values out of Get Document by default", async (t) => {
   mockFetch(t, Response.json(document()));
