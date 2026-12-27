@@ -35,7 +35,7 @@ Live polling waits three seconds between requests and stops after 30 reads or tw
 
 ## 4. Run one sample live
 
-Use a dedicated invoice parser with math validation enabled. For a dry run in your workspace, use a parser with no connected delivery destinations, webhook subscriptions, or review notifications. Live processing creates a document, may consume extraction credits, and can trigger any automation configured for the parser.
+Use an isolated workspace with no webhooks, alerts or auto-export. Enable math validation on your test invoice parser. A workspace-wide subscription can receive `document.needs_review` even when the parser has no delivery destinations. Live processing creates a document and can consume extraction credits.
 
 From **Integrations → API Keys**, create an organization key with `extract` (or `documents:write`) and `documents:read` permissions. Set it as `FOLIGRID_API_KEY` using your secret manager or a hidden terminal prompt. The example below works in Bash or Zsh.
 

@@ -5,7 +5,7 @@ This n8n workflow submits FoliGrid’s public sample invoice and shows the extra
 ## Import and run
 
 1. Download the [workflow JSON](extract-sample-invoice.json). In the n8n workflow editor, open the three-dot menu and choose **Import from File**.
-2. In FoliGrid, use an active **AP Supplier Invoice** parser with math validation enabled. Use a test parser with outbound webhooks, notifications, and exports disabled. Paste its parser ID into **Invoice Settings**.
+2. In FoliGrid, use an isolated workspace without webhooks, alerts or auto-export. A workspace-wide subscription can receive `document.needs_review` even when the parser has no delivery destinations. Enable math checks on an active **AP Supplier Invoice** parser and paste its ID into **Invoice Settings**.
 3. In FoliGrid, create a test organization API key with `extract` and `documents:read` scopes. In n8n, create an **HTTP Header Auth** credential. Set **Name** to `Authorization` and **Value** to `Bearer YOUR_FOLIGRID_API_KEY`, replacing the placeholder with your key. Select that credential in both **Submit Sample Invoice** and **Get Document**.
 4. Select **Execute workflow**. Each submission creates a document in FoliGrid and can use workspace credits. Check the prior document before running the workflow again.
 

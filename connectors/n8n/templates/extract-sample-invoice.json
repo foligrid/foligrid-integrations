@@ -423,7 +423,7 @@
         "width": 820,
         "height": 250,
         "color": 4,
-        "content": "## Extract a sample invoice with FoliGrid\n1. Use an active **AP Supplier Invoice** parser with math validation enabled and outbound automations disabled. Enter its ID in **Invoice Settings**.\n2. Create an **HTTP Header Auth** credential with **Name** `Authorization` and **Value** `Bearer YOUR_FOLIGRID_API_KEY`. Give the key `extract` and `documents:read` scopes. Select it in **Submit Sample Invoice** and **Get Document**.\n3. Click **Execute workflow**. Running against the FoliGrid API can use workspace credits."
+        "content": "## Extract a sample invoice with FoliGrid\n1. Use an isolated workspace without webhooks, alerts or auto-export. Enable math checks on an **AP Supplier Invoice** parser. Enter its ID in **Invoice Settings**.\n2. Create an **HTTP Header Auth** credential with **Name** `Authorization` and **Value** `Bearer YOUR_FOLIGRID_API_KEY`. Give the key `extract` and `documents:read` scopes. Select it in **Submit Sample Invoice** and **Get Document**.\n3. Click **Execute workflow**. Running against the FoliGrid API can use workspace credits."
       },
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,

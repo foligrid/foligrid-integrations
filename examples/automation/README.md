@@ -13,7 +13,9 @@ Both invoices add $20 tax and $12 shipping, then subtract a $5 discount. The sec
 
 To use your own copy, import [FoliGrid.postman_collection.json](FoliGrid.postman_collection.json) into a private workspace. Expand each request and open its saved examples. The collection contains no credentials or scripts. The IDs in the examples are fictional.
 
-For an authorized live test, use an isolated invoice parser with math checks enabled and no connected destinations. Supply `foligridApiKey` through a private local secret. Never put a real key in the collection, cURL snippets or screenshots. Keep redirects off. Send one request at a time and update the variables manually.
+For a live test, use an isolated workspace without webhooks, alerts or auto-export. Enable math checks on the invoice parser. Workspace-wide subscriptions can receive `document.needs_review` even when the parser has no delivery destinations.
+
+Supply `foligridApiKey` through a private local secret. Never put a real key in the collection, cURL snippets or screenshots. Keep redirects off. Send one request at a time and update the variables manually.
 
 1. **List Active Parsers** requires `parsers:read`. Copy the intended parser's `id` into `parserId`.
 2. **Extract Document** requires `extract` or `documents:write`. Set `sample` to `balanced` or `discrepancy`. Submit once. Copy `documentId` from HTTP 202 or `id` from an immediate HTTP 200 into `documentId`. A timeout can occur after acceptance. Check the parser inbox before resubmitting.

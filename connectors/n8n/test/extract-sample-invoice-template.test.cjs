@@ -8,6 +8,13 @@ const { Expression, Workflow } = require('n8n-workflow');
 Expression.registerLegacyEvaluator(Tournament);
 
 const templatePath = resolve(__dirname, '../templates/extract-sample-invoice.json');
+
+test('the import warns about workspace-wide destinations before a live submission', () => {
+	const template = JSON.parse(readFileSync(templatePath, 'utf8'));
+	const instructions = template.nodes.find(node => node.name === 'Sample Quick Start').parameters.content;
+	assert.match(instructions, /isolated workspace.*webhooks.*alerts.*auto-export/i);
+});
+
 const parserId = 'prs_demo';
 const documentId = 'doc_demo';
 const verified = {
