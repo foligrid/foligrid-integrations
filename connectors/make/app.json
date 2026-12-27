@@ -2,31 +2,44 @@
   "name": "foligrid",
   "label": "FoliGrid",
   "version": 1,
-  "description": "Zero-template Accounts Payable PDF & email document extraction with math cross-footing, duplicate detection, and [0..1] click-to-verify metadata.",
-  "theme": "#0F172A",
+  "description": "Extracts structured data from PDFs and images and retrieves documents and review events from FoliGrid.",
+  "theme": "#11161D",
   "language": "en",
-  "countries": ["us"],
   "private": false,
-  "audience": "countries",
+  "audience": "global",
   "base": {
     "baseUrl": "https://api.foligrid.com",
+    "followRedirect": false,
+    "followAllRedirect": false,
     "headers": {
       "Authorization": "Bearer {{connection.apiKey}}",
       "Content-Type": "application/json"
     },
+    "log": {
+      "sanitize": [
+        "request.headers.authorization",
+        "request.body.fileUrl",
+        "request.body.targetUrl",
+        "response.body.secret",
+        "response.body.extractedSummary",
+        "response.body.documents"
+      ]
+    },
     "response": {
       "error": {
-        "message": "[{{statusCode}}] {{body.error}} ({{body.code}})"
+        "message": "[{{statusCode}}] {{ifempty(body.error, body.status)}} ({{ifempty(body.code, body.errorCode)}})"
       }
     }
   },
   "connections": ["foligrid_apikey"],
   "modules": [
     "extract_document",
+    "get_document",
     "find_document",
+    "make_api_call",
     "watch_verified_documents",
     "watch_needs_review"
   ],
   "rpcs": ["list_parsers"],
-  "webhooks": ["new_document_hook"]
+  "webhooks": ["new_document_hook", "needs_review_hook"]
 }

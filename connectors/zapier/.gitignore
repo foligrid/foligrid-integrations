@@ -1,0 +1,10 @@
+.env
+.env.*
+.environment
+.environment.*
+.zapierrc
+*.key
+*.pem
+*credentials*.json
+node_modules/
+build/

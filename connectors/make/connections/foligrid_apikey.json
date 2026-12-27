@@ -8,24 +8,26 @@
       "type": "password",
       "label": "API Key",
       "required": true,
-      "help": "Organization API key (`rp_live_...`) generated in FoliGrid -> Integrations -> API Keys."
-    },
-    {
-      "name": "baseUrl",
-      "type": "url",
-      "label": "API Base URL",
-      "default": "https://api.foligrid.com",
-      "required": false
+      "help": "Use an organization API key from FoliGrid. Connection checks require parsers:read. Add extract or documents:write for extraction, documents:read for lookups and hooks:write for instant triggers."
     }
   ],
   "communication": {
-    "url": "{{ifempty(parameters.baseUrl, 'https://api.foligrid.com')}}/v1/parsers",
+    "url": "https://api.foligrid.com/v1/parsers",
     "method": "GET",
+    "followRedirect": false,
     "headers": {
       "Authorization": "Bearer {{parameters.apiKey}}"
     },
+    "log": {
+      "sanitize": ["request.headers.authorization", "response.body.parsers"]
+    },
     "response": {
       "valid": "{{statusCode == 200}}",
+      "error": {
+        "401": { "message": "FoliGrid rejected the API key. Check the key under Integrations → API Keys." },
+        "403": { "message": "The FoliGrid API key needs the parsers:read permission." },
+        "message": "FoliGrid could not verify the API key (HTTP {{statusCode}})."
+      },
       "metadata": {
         "type": "text",
         "value": "FoliGrid API ({{length(body.parsers)}} parsers)"

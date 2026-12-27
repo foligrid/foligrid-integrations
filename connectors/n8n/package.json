@@ -1,0 +1,56 @@
+{
+  "name": "n8n-nodes-foligrid",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Extract documents and retrieve extraction results with FoliGrid.",
+  "license": "MIT",
+  "homepage": "https://foligrid.com",
+  "author": {
+    "name": "FoliGrid",
+    "email": "support@foligrid.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jmontesr/foligrid-integrations.git",
+    "directory": "connectors/n8n"
+  },
+  "keywords": [
+    "n8n-community-node-package",
+    "foligrid",
+    "document-extraction"
+  ],
+  "scripts": {
+    "build": "n8n-node build",
+    "lint": "n8n-node lint",
+    "test": "node --test test/*.test.cjs",
+    "prepack": "npm run build"
+  },
+  "files": [
+    "dist/credentials/FoliGridApi.credentials.js",
+    "dist/foligridApi.js",
+    "dist/nodes/FoliGrid/FoliGrid.node.js",
+    "dist/nodes/FoliGrid/FoliGrid.node.json",
+    "dist/nodes/FoliGrid/foligrid.svg"
+  ],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "strict": true,
+    "credentials": [
+      "dist/credentials/FoliGridApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/FoliGrid/FoliGrid.node.js"
+    ]
+  },
+  "devDependencies": {
+    "@n8n/node-cli": "1.7.4",
+    "@types/node": "22.15.3",
+    "eslint": "9.32.0",
+    "n8n-workflow": "3.7.3",
+    "prettier": "3.6.2",
+    "typescript": "5.9.2"
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  }
+}

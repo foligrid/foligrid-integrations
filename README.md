@@ -1,24 +1,44 @@
-# FoliGrid Integrations & OpenAPI 3.1
+# FoliGrid Integrations
 
-Official public integration artifacts for **[FoliGrid](https://foligrid.com)** — zero-template AI Accounts Payable invoice, purchase order, receipt, bill of lading, and `.eml` extraction with deterministic `±$0.02` math cross-footing, Visual Click-to-Verify, Schema Lock, and strict Zero Data Retention.
+FoliGrid extracts structured data from invoices, purchase orders, receipts, and bills of lading. This repository contains the API contract, an offline invoice extraction example, and connector source for Zapier, Make, and n8n.
 
-## Contents
+## Start with an offline example
 
-- [`openapi/openapi.json`](./openapi/openapi.json) & [`openapi/v1.yaml`](./openapi/v1.yaml) — OpenAPI 3.1 specification for FoliGrid REST API v1 (`https://api.foligrid.com`)
-- [`connectors/zapier/`](./connectors/zapier/) — Zapier Platform connector (REST Hooks for `document.verified` and `document.needs_review`, Extract action, Find Document search)
-- [`connectors/make/`](./connectors/make/) — Make (Integromat) app manifests aligned with REST API v1
-- [`SKILL.md`](./SKILL.md) — Concise integration guide for AI coding & automation agents
-- [`llms.txt`](./llms.txt) — Canonical LLM discovery index
+From the root of this repository, run the following with Node.js 22 or newer.
 
-## Official Documentation & Links
+```sh
+node examples/invoice-extraction.mjs
+```
 
-- Website: https://foligrid.com
-- REST API v1 Reference: https://foligrid.com/docs/api
-- OpenAPI JSON (live): https://foligrid.com/openapi.json
-- Security & Zero Data Retention: https://foligrid.com/security
-- Integrations Hub: https://foligrid.com/connect
-- Support: support@foligrid.com
+The demo uses simulated API responses to show how a balanced invoice moves forward and how a $12 discrepancy routes to manual review. See the [invoice example guide](examples/README.md) for the API exchange and instructions for optionally trying the public sample PDFs with your own workspace.
+
+## Use the API
+
+The public REST API is available at `https://api.foligrid.com/v1/`. Create an organization API key under **Integrations → API Keys**. Grant `parsers:read` to list parsers, `extract` or `documents:write` to submit a document, and `documents:read` to retrieve it.
+
+Submit an extraction to `POST /v1/parsers/{id}/extract`. A completed submission returns HTTP 200 with the document. A queued submission returns HTTP 202 with a `documentId`. Use that ID with `GET /v1/documents/{id}` until the document leaves `queued` or `processing`.
+
+- [OpenAPI 3.1 JSON](openapi/openapi.json) and [YAML](openapi/v1.yaml)
+- [API reference](https://foligrid.com/docs/api) and [hosted OpenAPI JSON](https://foligrid.com/openapi.json)
+- [Agent integration guide](SKILL.md) and [LLM discovery index](llms.txt)
+- [Security and source retention](https://foligrid.com/security) and [privacy policy](https://foligrid.com/privacy)
+
+## Connectors
+
+These are source packages for testing. They are not listed in the Zapier, Make, or n8n directories. The n8n package is available here under MIT for local installation.
+
+For instant notifications, grant `hooks:write`. The `document.ready` event requires **Auto-export verified documents** on the parser. The `document.needs_review` event works with either setting. Use `deliveryId` to handle duplicate deliveries.
+
+Keep API keys in the platform’s credential store. Use synthetic documents for testing. Source retention depends on your settings and processing route. Extracted records and copies sent to other services have separate retention policies.
+
+| Platform | Source and capabilities |
+| --- | --- |
+| [Zapier](connectors/zapier/) | CLI project with Extract Document, Find Document, and instant triggers for ready and review events. |
+| [Make](connectors/make/) | Custom app manifests for extraction, document retrieval and search, a general API call, and two instant triggers. |
+| [n8n](connectors/n8n/) | Local community node package for URL-based extraction and document retrieval on a self-hosted instance. |
+
+See the [integration guides](https://foligrid.com/connect) for product workflows. Contact [FoliGrid Support](mailto:support@foligrid.com) for help.
 
 ## License
 
-MIT — see [`LICENSE`](./LICENSE).
+[MIT](LICENSE).

@@ -1,22 +1,42 @@
-const { getBaseUrl } = require("../authentication");
+const { API_ORIGIN } = require("../authentication");
 
 async function findDocument(z, bundle) {
+  const { documentId, invoice_number, parserId, status } = bundle.inputData;
+  const id = typeof documentId === "string" ? documentId.trim() : documentId;
+  if (id != null && id !== "") {
+    if (typeof id !== "string" || !/^[a-zA-Z0-9_-]{3,128}$/.test(id)) {
+      throw new z.errors.Error("Enter a valid FoliGrid document ID.", "INVALID_DOCUMENT_ID", 400);
+    }
+    const response = await z.request({
+      method: "GET",
+      url: `${API_ORIGIN}/v1/documents/${encodeURIComponent(id)}`,
+      skipThrowForStatus: true,
+    });
+    if (response.status === 404) {
+      return [];
+    }
+    if (response.status >= 400) {
+      response.throwForStatus();
+    }
+    return [response.json];
+  }
+
   const params = {
     limit: 10,
   };
-  if (bundle.inputData.invoice_number) {
-    params.invoice_number = bundle.inputData.invoice_number;
+  if (invoice_number) {
+    params.invoice_number = invoice_number;
   }
-  if (bundle.inputData.parserId) {
-    params.parserId = bundle.inputData.parserId;
+  if (parserId) {
+    params.parserId = parserId;
   }
-  if (bundle.inputData.status) {
-    params.status = bundle.inputData.status;
+  if (status) {
+    params.status = status;
   }
 
   const response = await z.request({
     method: "GET",
-    url: `${getBaseUrl(bundle)}/v1/documents`,
+    url: `${API_ORIGIN}/v1/documents`,
     params,
   });
 
@@ -28,10 +48,17 @@ module.exports = {
   noun: "Document",
   display: {
     label: "Find Document",
-    description: "Find an extracted document by invoice number, parser, or status.",
+    description: "Get a document by ID, or search the first page by invoice number, parser, or status.",
   },
   operation: {
     inputFields: [
+      {
+        key: "documentId",
+        label: "Document ID",
+        type: "string",
+        required: false,
+        helpText: "Use the Document ID returned by Extract Document to get its current status and full result. When set, only the ID is used.",
+      },
       {
         key: "invoice_number",
         label: "Invoice Number",
@@ -50,7 +77,7 @@ module.exports = {
         label: "Status",
         type: "string",
         required: false,
-        choices: ["ready", "needs_review", "queued", "processing", "failed_preflight", "failed"],
+        choices: ["ready", "needs_review", "queued", "processing", "rejected_duplicate", "failed_preflight", "failed"],
       },
     ],
     perform: findDocument,

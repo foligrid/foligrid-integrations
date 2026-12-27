@@ -1,5 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { json } = require("node:stream/consumers");
 const app = require("../index");
 
 function createMockZ(handler) {
@@ -33,6 +34,41 @@ test("addAuthHeader injects Bearer rp_live API key", () => {
     { authData: { apiKey: "rp_live_test_12345" } }
   );
   assert.equal(req.headers.Authorization, "Bearer rp_live_test_12345");
+  assert.equal(req.redirect, "error");
+});
+
+test("connection setup uses the official API and never includes parts of the key in the label", async () => {
+  const authData = {
+    apiKey: "rp_live_fixture",
+    baseUrl: "https://other.example",
+  };
+  assert.deepEqual(app.authentication.fields.map((field) => field.key), ["apiKey"]);
+  assert.equal(app.authentication.connectionLabel, undefined);
+
+  const z = createMockZ(async (req) => {
+    assert.equal(req.url, "https://api.foligrid.com/v1/parsers");
+    return { status: 200, json: { parsers: [] } };
+  });
+  await app.authentication.test(z, { authData });
+});
+
+test("addAuthHeader keeps the key off requests outside the official HTTPS origin", () => {
+  const urls = [
+    "http://api.foligrid.com/v1/parsers",
+    "blob:https://api.foligrid.com/v1/parsers",
+    "https://api.foligrid.com:8443/v1/parsers",
+    "https://attached.api.foligrid.com/v1/parsers",
+    "https://api.foligrid.com.other.example/v1/parsers",
+    "https://api.foligrid.com@other.example/v1/parsers",
+    "https://username@api.foligrid.com/v1/parsers",
+    "/v1/parsers",
+  ];
+  for (const url of urls) {
+    const request = app.beforeRequest[0]({ url, headers: {} }, {}, {
+      authData: { apiKey: "rp_live_fixture", baseUrl: url },
+    });
+    assert.equal(request.headers.Authorization, undefined, url);
+  }
 });
 
 test("new_verified_document REST hook subscribe, perform, unsubscribe, and polling list", async () => {
@@ -43,7 +79,11 @@ test("new_verified_document REST hook subscribe, perform, unsubscribe, and polli
   const z = createMockZ(async (req) => {
     calls.push(req);
     if (req.method === "POST") {
-      return { status: 201, json: { hookId: "hk_123", active: true } };
+      calls[0].body = await json(req.body);
+      return {
+        status: 201,
+        json: async () => ({ hookId: "hk_123", active: true, secret: "whsec_fixture" }),
+      };
     }
     if (req.method === "DELETE") {
       return { status: 204, json: {} };
@@ -56,7 +96,7 @@ test("new_verified_document REST hook subscribe, perform, unsubscribe, and polli
     inputData: { parserId: "prs_1" },
     authData: { apiKey: "rp_live_abc" },
   });
-  assert.equal(sub.hookId, "hk_123");
+  assert.deepEqual(sub, { hookId: "hk_123", active: true });
   assert.equal(calls[0].body.event, "document.ready");
   assert.equal(calls[0].body.parserId, "prs_1");
 
@@ -67,7 +107,7 @@ test("new_verified_document REST hook subscribe, perform, unsubscribe, and polli
     status: "ready",
     event: "document.ready",
     deliveryId: "whd_1",
-    validation: { mathPassed: true, mathDiff: 0, minConfidence: 0.97, flags: [] },
+    validation: { mathPassed: true, mathStatus: "verified", mathDiff: 0, minConfidence: 0.97, flags: [] },
     extractedSummary: { invoice_number: "INV-1001", grand_total: 250.0 },
     createdAt: "2026-12-22T12:00:00Z",
     updatedAt: "2026-12-22T12:00:02Z",
@@ -104,8 +144,8 @@ test("document_needs_review subscribes to document.needs_review and handles unif
   const trigger = app.triggers.document_needs_review;
   let capturedBody = null;
   const z = createMockZ(async (req) => {
-    capturedBody = req.body;
-    return { status: 201, json: { hookId: "hk_review", active: true } };
+    capturedBody = await json(req.body);
+    return { status: 201, json: async () => ({ hookId: "hk_review", active: true }) };
   });
 
   await trigger.operation.performSubscribe(z, {
@@ -123,7 +163,7 @@ test("document_needs_review subscribes to document.needs_review and handles unif
       status: "needs_review",
       event: "document.needs_review",
       deliveryId: "whd_2",
-      validation: { mathPassed: false, mathDiff: 5.0, minConfidence: 0.9, flags: ["MATH_MISMATCH"] },
+      validation: { mathPassed: false, mathStatus: "failed", mathDiff: 5.0, minConfidence: 0.9, flags: ["MATH_MISMATCH"] },
       extractedSummary: { invoice_number: "INV-99", grand_total: 105.0 },
       createdAt: "2026-12-22T12:10:00Z",
       updatedAt: "2026-12-22T12:10:02Z",
@@ -142,7 +182,7 @@ test("extract_document posts to /v1/parsers/{id}/extract", async () => {
     capturedReq = req;
     return {
       status: 202,
-      json: { documentId: "doc_999", status: "queued" },
+      json: async () => ({ documentId: "doc_999", status: "queued" }),
     };
   });
 
@@ -158,7 +198,17 @@ test("extract_document posts to /v1/parsers/{id}/extract", async () => {
   assert.equal(res.documentId, "doc_999");
   assert.equal(capturedReq.method, "POST");
   assert.match(capturedReq.url, /\/v1\/parsers\/prs_ap_invoice\/extract$/);
-  assert.equal(capturedReq.body.fileUrl, "https://example.com/inv.pdf");
+  assert.equal(capturedReq.params.sync, "true");
+  assert.deepEqual(await json(capturedReq.body), {
+    fileUrl: "https://example.com/inv.pdf",
+    filename: "inv.pdf",
+  });
+});
+
+test("extract_document leaves the sync field unset by default", () => {
+  const field = app.creates.extract_document.operation.inputFields.find(({ key }) => key === "sync");
+  assert.equal(field.required, false);
+  assert.equal(field.default, undefined);
 });
 
 test("find_document queries /v1/documents with invoice_number", async () => {

@@ -1,37 +1,5 @@
-const { getBaseUrl } = require("../authentication");
-
-async function subscribeHook(z, bundle) {
-  const response = await z.request({
-    method: "POST",
-    url: `${getBaseUrl(bundle)}/v1/hooks`,
-    body: {
-      targetUrl: bundle.targetUrl,
-      event: "document.needs_review",
-      parserId: (bundle.inputData && bundle.inputData.parserId) || null,
-    },
-  });
-  return response.json;
-}
-
-async function unsubscribeHook(z, bundle) {
-  const hookId = bundle.subscribeData && bundle.subscribeData.hookId;
-  if (!hookId) {
-    return {};
-  }
-  await z.request({
-    method: "DELETE",
-    url: `${getBaseUrl(bundle)}/v1/hooks/${encodeURIComponent(hookId)}`,
-  });
-  return {};
-}
-
-async function getDocumentFromHook(z, bundle) {
-  const payload = bundle.cleanedRequest;
-  if (Array.isArray(payload)) {
-    return payload;
-  }
-  return payload ? [payload] : [];
-}
+const { API_ORIGIN } = require("../authentication");
+const restHook = require("./rest_hook");
 
 async function listNeedsReviewDocuments(z, bundle) {
   const params = { status: "needs_review", limit: 25 };
@@ -40,7 +8,7 @@ async function listNeedsReviewDocuments(z, bundle) {
   }
   const response = await z.request({
     method: "GET",
-    url: `${getBaseUrl(bundle)}/v1/documents`,
+    url: `${API_ORIGIN}/v1/documents`,
     params,
   });
   return (response.json && response.json.documents) || [];
@@ -65,22 +33,18 @@ module.exports = {
         helpText: "Optional. Filter notifications to a specific FoliGrid parser ID.",
       },
     ],
-    performSubscribe: subscribeHook,
-    performUnsubscribe: unsubscribeHook,
-    perform: getDocumentFromHook,
+    ...restHook("document.needs_review"),
     performList: listNeedsReviewDocuments,
     sample: {
       id: "doc_01JEXAMPLEREVIEW",
       orgId: "org_acme",
       parserId: "prs_ap_invoice",
-      source: "email",
       status: "needs_review",
       event: "document.needs_review",
       deliveryId: "whd_01JEXAMPLEREVIEW",
-      pageCount: 1,
-      creditsCharged: 1,
       validation: {
         mathPassed: false,
+        mathStatus: "failed",
         mathDiff: 12.5,
         minConfidence: 0.91,
         flags: ["MATH_MISMATCH", "DUPLICATE_CANDIDATE"],

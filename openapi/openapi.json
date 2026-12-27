@@ -178,6 +178,9 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           }
@@ -257,10 +260,9 @@
             "name": "sync",
             "in": "query",
             "schema": {
-              "type": "boolean",
-              "default": true
+              "type": "boolean"
             },
-            "description": "Attempt synchronous execution for small native PDFs before falling back to 202 async."
+            "description": "By default, queue images, scanned PDFs and multi-page PDFs when the worker is enabled. Set true for synchronous extraction or false to request the queue."
           }
         ],
         "requestBody": {
@@ -278,7 +280,8 @@
                     "format": "binary"
                   },
                   "externalId": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Optional reference up to 512 UTF-8 bytes after trimming. Reusing a reference does not deduplicate uploads."
                   }
                 }
               }
@@ -298,7 +301,8 @@
                     "type": "string"
                   },
                   "externalId": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Optional reference up to 512 UTF-8 bytes after trimming. Reusing a reference does not deduplicate uploads."
                   }
                 }
               }
@@ -355,21 +359,34 @@
           "402": {
             "$ref": "#/components/responses/QuotaExceeded"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
           "422": {
-            "description": "Pre-flight validation failed (0 credits charged)",
+            "description": "The file failed validation. A rejection before document creation returns an ErrorResponse, for example UNSUPPORTED_ATTACHMENT. A document that failed preflight after creation returns a Document with its status and creditsCharged.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Document"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Document"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
                 }
               }
             }
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ExtractionQueueError"
           }
         }
       }
@@ -397,6 +414,7 @@
                 "processing",
                 "ready",
                 "needs_review",
+                "rejected_duplicate",
                 "failed_preflight",
                 "failed"
               ]
@@ -415,7 +433,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Filter by normalized or raw invoice number (used by Zapier/Make Find Document)."
+            "description": "Filter by normalized or raw invoice number. A nonblank value with no letters or digits matches no documents."
           },
           {
             "name": "limit",
@@ -463,8 +481,14 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -507,6 +531,9 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -578,8 +605,21 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "DOCUMENT_NOT_READY if extraction is incomplete or failed, or deletion is pending. DUPLICATE_DISMISSED for a dismissed duplicate.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -626,6 +666,9 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           }
@@ -660,6 +703,9 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -735,7 +781,7 @@
             }
           },
           "422": {
-            "description": "File guardrail exceeded (page/size/password/corrupt)",
+            "description": "File validation failed or the full result exceeded the preview limit (PREVIEW_OUTPUT_LIMIT). No partial preview is returned.",
             "content": {
               "application/json": {
                 "schema": {
@@ -757,18 +803,18 @@
         ],
         "summary": "Fetch an existing 24h TTL preview using its non-enumerable token",
         "operationId": "getMiniToolPreview",
+        "security": [
+          {
+            "PreviewBearer": []
+          },
+          {
+            "LegacyPreviewToken": []
+          }
+        ],
         "parameters": [
           {
             "name": "previewId",
             "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "token",
-            "in": "query",
             "required": true,
             "schema": {
               "type": "string"
@@ -871,7 +917,138 @@
         }
       }
     },
+    "/api/public/feedback": {
+      "post": {
+        "tags": [
+          "Mini-Tools"
+        ],
+        "summary": "Submit public Mini-Tool extraction feedback bound to an unexpired preview",
+        "operationId": "createPublicFeedback",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePublicFeedbackRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Feedback received",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateFeedbackResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/billing/webhook": {
+      "post": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Receive signed billing provider webhooks (Paddle)",
+        "operationId": "handleBillingWebhook",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Webhook processed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "received"
+                  ],
+                  "properties": {
+                    "received": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
     "/api/orgs": {
+      "get": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "List organizations accessible to the authenticated user",
+        "operationId": "listOrgs",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Accessible organizations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "orgs"
+                  ],
+                  "properties": {
+                    "pendingAccountDeletion": {
+                      "type": "boolean",
+                      "description": "True when the workspace is gone and the authenticated user can retry an unfinished account deletion. The organization list is empty in this case."
+                    },
+                    "orgs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Organization"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
       "post": {
         "tags": [
           "Dashboard API"
@@ -893,10 +1070,21 @@
                   "name"
                 ],
                 "properties": {
+                  "attribution": {
+                    "$ref": "#/components/schemas/CampaignAttribution"
+                  },
+                  "initialParserFromPreview": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Skip the default invoice parser when the first parser will be created by a separate authenticated preview conversion."
+                  },
                   "name": {
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 120
+                  },
+                  "slug": {
+                    "type": "string"
                   }
                 }
               }
@@ -913,6 +1101,84 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/api/account/pending-deletion": {
+      "delete": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Finish a previously requested account deletion",
+        "description": "Only the original authenticated owner can finish a pending deletion after workspace removal. This operation cannot start a deletion or select another user.",
+        "operationId": "finishAccountDeletion",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Account deletion finished"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "description": "No deletion is pending for this account"
+          },
+          "503": {
+            "description": "Account deletion is still pending. Retry with the same account."
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/members/accept": {
+      "post": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Accept a pending organization invitation matching the verified user email",
+        "operationId": "acceptOrgInvite",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Invitation accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgMember"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           }
         }
       }
@@ -990,7 +1256,8 @@
         "tags": [
           "Dashboard API"
         ],
-        "summary": "Permanently delete organization, all GCS objects, indexes, watches, and optionally Auth user",
+        "summary": "Delete a workspace and optionally its owner's sign-in account",
+        "description": "Only the owner can delete a workspace. Deletion removes documents and workspace settings. Limited usage and billing records are retained.",
         "operationId": "deleteOrg",
         "security": [
           {
@@ -1004,6 +1271,7 @@
           {
             "name": "deleteAuthAccount",
             "in": "query",
+            "description": "Request account deletion only when the owner is the sole member of their only workspace. Omit or set to false to keep the account.",
             "schema": {
               "type": "boolean",
               "default": false
@@ -1012,7 +1280,237 @@
         ],
         "responses": {
           "204": {
-            "description": "Organization deleted"
+            "description": "Organization and any requested account deletion completed"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "Membership requirements are unmet, the billing environment is isolated or another deletion is in progress."
+          },
+          "503": {
+            "description": "ACCOUNT_DELETE_UNAVAILABLE leaves the workspace in place. ACCOUNT_DELETE_PENDING means the workspace is gone and the same owner can finish deleting the account."
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/members": {
+      "get": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "List organization members and pending invitations",
+        "operationId": "listOrgMembers",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Organization members",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "members"
+                  ],
+                  "properties": {
+                    "members": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/OrgMember"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Invite or add a member to the organization",
+        "operationId": "addOrgMember",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteMemberRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Member or invitation created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteMemberResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "Plan user seat limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Remove a member from the organization",
+        "operationId": "removeOrgMember",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          },
+          {
+            "name": "uid",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Member removed"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "Cannot remove sole owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/invitations": {
+      "post": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Invite a teammate by email and return a shareable invite URL",
+        "operationId": "createOrgInvitation",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteMemberRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Invitation created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteMemberResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "Plan user seat limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1152,6 +1650,685 @@
         }
       }
     },
+    "/api/orgs/{orgId}/parsers/infer-nl": {
+      "post": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Infer a parser schema from a natural-language prompt",
+        "operationId": "inferParserFromNaturalLanguage",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "prompt"
+                ],
+                "properties": {
+                  "prompt": {
+                    "type": "string"
+                  },
+                  "modeHint": {
+                    "type": "string",
+                    "enum": [
+                      "ap_invoice",
+                      "ap_po",
+                      "custom"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Inferred parser schema",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InferParserResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/parsers/infer-sample": {
+      "post": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Infer a parser schema from an uploaded sample PDF or image",
+        "operationId": "inferParserFromSample",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Inferred parser schema",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InferParserResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/documents": {
+      "get": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "List and filter dashboard documents",
+        "operationId": "listOrgDocuments",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "description": "To process includes unarchived, unexported ready and needs_review documents. All also includes queued, processing and failed uploads.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "to_process",
+                "archive",
+                "all"
+              ]
+            }
+          },
+          {
+            "name": "parserId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "queued",
+                "processing",
+                "ready",
+                "needs_review",
+                "rejected_duplicate",
+                "failed_preflight",
+                "failed"
+              ]
+            }
+          },
+          {
+            "name": "period",
+            "description": "UTC creation dates. last_30d covers the preceding 30 times 24 hours.",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "this_month",
+                "last_month",
+                "last_30d"
+              ]
+            }
+          },
+          {
+            "name": "onlyUnexported",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageOnly",
+            "in": "query",
+            "description": "Requires cursor and excludes summaryOnly. Seek directly to the next page and reuse the counters from the first response.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "summaryOnly",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Filtered document list and workspace counters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "documents",
+                    "totalCount",
+                    "toProcessCount",
+                    "archiveCount",
+                    "filteredCount",
+                    "scanTruncated",
+                    "hasMore",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "documents": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Document"
+                      }
+                    },
+                    "totalCount": {
+                      "type": "integer"
+                    },
+                    "toProcessCount": {
+                      "type": "integer"
+                    },
+                    "archiveCount": {
+                      "type": "integer"
+                    },
+                    "filteredCount": {
+                      "type": "integer"
+                    },
+                    "scanTruncated": {
+                      "description": "Counters are partial. Continue with nextCursor while hasMore is true.",
+                      "type": "boolean"
+                    },
+                    "hasMore": {
+                      "type": "boolean"
+                    },
+                    "nextCursor": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter, limit, cursor or pagination options."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Upload or finalize a GCS-staged document for extraction",
+        "operationId": "createOrgDocument",
+        "description": "After a signed upload, submit the returned gcsRawPath and documentId with your parserId. If the response is lost, check the document first. Replay the confirmation with the same documentId, parserId and path to recover the accepted result. A new upload URL starts a separate extraction.",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          },
+          {
+            "name": "sync",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Queue images and scanned or multi-page PDFs by default when the worker is enabled. Set true for synchronous processing or false to request the queue."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "parserId",
+                  "file"
+                ],
+                "properties": {
+                  "parserId": {
+                    "type": "string"
+                  },
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            },
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "parserId"
+                ],
+                "properties": {
+                  "parserId": {
+                    "type": "string"
+                  },
+                  "documentId": {
+                    "type": "string"
+                  },
+                  "gcsRawPath": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "email",
+                      "upload",
+                      "api",
+                      "drive_watch",
+                      "gmail_watch",
+                      "minitool_import"
+                    ]
+                  },
+                  "filename": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Replay of a completed signed upload confirmation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Document created and processed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Document queued for asynchronous extraction",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/QuotaExceeded"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "The document ID is already in use or the workspace retention policy changed. Check the existing document before requesting a new upload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The file failed validation. A rejection before document creation returns an ErrorResponse, for example UNSUPPORTED_ATTACHMENT. Request a new upload URL for a corrected file. A document that failed preflight after creation returns a Document with its status and creditsCharged.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Document"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/ExtractionQueueError"
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/documents/upload-url": {
+      "post": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Issue a signed GCS PUT upload URL scoped to the organization",
+        "operationId": "createDocumentUploadUrl",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "parserId",
+                  "filename",
+                  "contentType",
+                  "sizeBytes"
+                ],
+                "properties": {
+                  "parserId": {
+                    "type": "string"
+                  },
+                  "filename": {
+                    "type": "string"
+                  },
+                  "contentType": {
+                    "type": "string"
+                  },
+                  "sizeBytes": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed upload URL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "documentId",
+                    "uploadUrl",
+                    "gcsRawPath",
+                    "expiresAt"
+                  ],
+                  "properties": {
+                    "documentId": {
+                      "type": "string"
+                    },
+                    "uploadUrl": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "requiredHeaders": {
+                      "type": "object",
+                      "description": "Include these headers on the signed PUT along with Content-Type. An existing object returns 412. Check the Inbox before attempting a new upload.",
+                      "required": [
+                        "x-goog-if-generation-match"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "x-goog-if-generation-match": {
+                          "type": "string",
+                          "const": "0"
+                        }
+                      }
+                    },
+                    "gcsRawPath": {
+                      "type": "string",
+                      "description": "Opaque temporary object key. Send it unchanged when confirming this upload. Unconfirmed files become eligible for cleanup after one hour. An accepted document stores its original separately."
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/documents/batch-action": {
+      "post": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Archive, unarchive, or delete documents in bulk",
+        "operationId": "batchDocumentAction",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "action",
+                  "documentIds"
+                ],
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "archive",
+                      "unarchive",
+                      "delete"
+                    ]
+                  },
+                  "documentIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Inspect failedIds before reporting success. Missing or already archived items may be skipped.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "action",
+                    "processedCount",
+                    "skippedCount",
+                    "processedIds",
+                    "failedCount",
+                    "failedIds"
+                  ],
+                  "properties": {
+                    "action": {
+                      "type": "string",
+                      "enum": [
+                        "archive",
+                        "unarchive",
+                        "delete"
+                      ]
+                    },
+                    "processedCount": {
+                      "type": "integer"
+                    },
+                    "skippedCount": {
+                      "type": "integer"
+                    },
+                    "failedCount": {
+                      "type": "integer"
+                    },
+                    "failedIds": {
+                      "type": "array",
+                      "description": "Items the server could not process. Refresh and retry these items only.",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "processedIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
     "/api/orgs/{orgId}/documents/{docId}/view-url": {
       "get": {
         "tags": [
@@ -1192,6 +2369,12 @@
                       ],
                       "format": "uri"
                     },
+                    "previewDataUrl": {
+                      "type": "string",
+                      "format": "uri",
+                      "pattern": "^data:image/png;base64,",
+                      "description": "In-memory PNG preview for single-page TIFF files. The signed URL still points to the original."
+                    },
                     "expiresAt": {
                       "type": [
                         "string",
@@ -1201,8 +2384,30 @@
                     },
                     "purged": {
                       "type": "boolean"
+                    },
+                    "contentType": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "filename": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The document is being deleted or its original file could not be verified.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1233,12 +2438,146 @@
         }
       }
     },
+    "/api/orgs/{orgId}/documents/export-batch": {
+      "post": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Export multiple documents as a consolidated 2-tab Excel workbook, flattened CSV, or CSV ZIP bundle",
+        "description": "Without explicit IDs, export ready documents by default and exclude manually archived rows. Explicit selections may include ready or needs_review rows in the archive. Search and UTC period filters match the inbox. Dismissed duplicates are always excluded. A batch exceeding 250 documents fails before marking any documents exported.",
+        "operationId": "exportBatchDocuments",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "documentIds": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 250,
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "parserId": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "ready",
+                      "needs_review",
+                      ""
+                    ]
+                  },
+                  "period": {
+                    "type": "string",
+                    "enum": [
+                      "all",
+                      "this_month",
+                      "last_month",
+                      "last_30d"
+                    ]
+                  },
+                  "q": {
+                    "type": "string"
+                  },
+                  "onlyUnexported": {
+                    "type": "boolean"
+                  },
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "xlsx",
+                      "csv",
+                      "csv_zip"
+                    ]
+                  },
+                  "markExported": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Consolidated batch export file"
+          },
+          "400": {
+            "description": "No eligible documents, invalid request or more than 250 documents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/orgs/{orgId}/documents/{docId}": {
+      "get": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Get a single organization document with extracted payload and bounding boxes",
+        "operationId": "getOrgDocument",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          },
+          {
+            "$ref": "#/components/parameters/DocIdParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Document detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
       "patch": {
         "tags": [
           "Dashboard API"
         ],
-        "summary": "Edit extracted fields inline and re-run deterministic Math Cross-Footing",
+        "summary": "Edit extracted fields inline, re-run Math Cross-Footing, or resolve duplicate flags",
         "operationId": "updateDocumentFields",
         "security": [
           {
@@ -1259,9 +2598,6 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "extractedSummary"
-                ],
                 "properties": {
                   "extractedSummary": {
                     "type": "object",
@@ -1269,6 +2605,13 @@
                   },
                   "markReady": {
                     "type": "boolean"
+                  },
+                  "duplicateAction": {
+                    "type": "string",
+                    "enum": [
+                      "dismiss",
+                      "approve_not_duplicate"
+                    ]
                   }
                 }
               }
@@ -1285,6 +2628,57 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "DOCUMENT_NOT_READY if extraction is incomplete or failed, or deletion is pending. DUPLICATE_DISMISSED for a dismissed duplicate.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Permanently delete a single document and its stored GCS objects (does not refund credits)",
+        "operationId": "deleteDocument",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          },
+          {
+            "$ref": "#/components/parameters/DocIdParam"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Document and referenced files removed"
+          },
+          "404": {
+            "description": "Document not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The document has changed or is being processed. Refresh and retry."
+          },
+          "503": {
+            "description": "Storage cleanup incomplete. Retry deletion from the inbox."
           }
         }
       }
@@ -1321,7 +2715,7 @@
             }
           },
           "409": {
-            "description": "Document state ineligible or 2/24h free re-parse allowance exhausted",
+            "description": "Document dismissed as a duplicate, otherwise ineligible, or 2/24h free re-parse allowance exhausted",
             "content": {
               "application/json": {
                 "schema": {
@@ -1394,6 +2788,294 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "DOCUMENT_NOT_READY if extraction is incomplete or failed, or deletion is pending. DUPLICATE_DISMISSED for a dismissed duplicate.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/documents/{docId}/export": {
+      "get": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Export an organization document as XLSX or CSV",
+        "operationId": "exportOrgDocument",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          },
+          {
+            "$ref": "#/components/parameters/DocIdParam"
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "xlsx",
+                "csv"
+              ],
+              "default": "xlsx"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Exported document payload",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "DOCUMENT_NOT_READY if extraction is incomplete or failed, or deletion is pending. DUPLICATE_DISMISSED for a dismissed duplicate.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/documents/{docId}/export/accounting": {
+      "post": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Download a verified supplier bill as Xero or QuickBooks Online CSV",
+        "description": "Formats one bill for manual import into a single account. Map the tax for each line in invoice order or confirm a common rate for multi-line taxable bills. The tax and total must reconcile exactly.",
+        "operationId": "exportAccountingBill",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          },
+          {
+            "$ref": "#/components/parameters/DocIdParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "target",
+                  "supplierName",
+                  "account"
+                ],
+                "oneOf": [
+                  {
+                    "required": [
+                      "taxRate"
+                    ],
+                    "not": {
+                      "required": [
+                        "lineTaxes"
+                      ]
+                    }
+                  },
+                  {
+                    "required": [
+                      "lineTaxes",
+                      "sourceUpdatedAt"
+                    ],
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "taxRate"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "taxCode"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "uniformTaxConfirmed"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "if": {
+                  "required": [
+                    "uniformTaxConfirmed"
+                  ],
+                  "properties": {
+                    "uniformTaxConfirmed": {
+                      "const": true
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "sourceUpdatedAt"
+                  ]
+                },
+                "properties": {
+                  "target": {
+                    "type": "string",
+                    "enum": [
+                      "xero",
+                      "quickbooks"
+                    ]
+                  },
+                  "supplierName": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "The exact existing supplier name in the destination."
+                  },
+                  "account": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "The existing Xero account code or QuickBooks account name applied to all lines."
+                  },
+                  "taxCode": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "The exact Xero tax rate name or QuickBooks tax code. Omit only if QuickBooks taxes are disabled and the bill is tax-free."
+                  },
+                  "taxRate": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "pattern": "^[0-9]+(\\.[0-9]+)?$",
+                    "description": "Percentage from the selected tax mapping, with zero for tax-free bills."
+                  },
+                  "sourceUpdatedAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Last update time of the reviewed invoice, compared to millisecond precision."
+                  },
+                  "uniformTaxConfirmed": {
+                    "type": "boolean",
+                    "description": "Confirms that every line on a multi-line taxable invoice uses the same rate and code."
+                  },
+                  "lineTaxes": {
+                    "type": "array",
+                    "minItems": 1,
+                    "description": "One mapping per invoice line in original order. Omit the bill-wide tax fields in this mode.",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "taxCode",
+                        "taxRate"
+                      ],
+                      "properties": {
+                        "taxCode": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "Existing Xero tax rate name or QuickBooks tax code for this line."
+                        },
+                        "taxRate": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "pattern": "^[0-9]+(\\.[0-9]+)?$",
+                          "description": "Tax rate in percentage points, including zero for exempt lines."
+                        },
+                        "taxAmount": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+                          "description": "Exact tax printed for this line. Xero adjustments require tax-exclusive amounts."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Accounting CSV with one row per invoice line.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "DOCUMENT_NOT_READY if extraction is incomplete or failed, or deletion is pending. The reviewed invoice may also have changed, been dismissed as a duplicate or become unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invoice or supplied accounting mapping is incompatible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1448,6 +3130,16 @@
                       "type": "integer"
                     }
                   }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The source document was dismissed as a duplicate or deleted. Bulk replay skips these deliveries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1553,12 +3245,934 @@
                     },
                     "plainTextKey": {
                       "type": "string",
-                      "example": "rp_live_9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c"
+                      "example": "rp_live_YOUR_KEY"
                     }
                   }
                 }
               }
             }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Revoke an organization API key",
+        "operationId": "revokeApiKey",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          },
+          {
+            "name": "keyId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "API key revoked"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/integrations/capabilities": {
+      "get": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Retrieve enabled integration capabilities for the workspace",
+        "operationId": "getIntegrationCapabilities",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Integration capabilities",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "googleOAuthConfigured",
+                    "inboundEmailDomain",
+                    "inboundEmailConfigured",
+                    "slackWebhooksEnabled",
+                    "outgoingWebhooksEnabled"
+                  ],
+                  "properties": {
+                    "googleOAuthConfigured": {
+                      "type": "boolean"
+                    },
+                    "googleOAuthClientId": {
+                      "type": "string"
+                    },
+                    "googleOAuthRedirectUri": {
+                      "type": "string"
+                    },
+                    "driveWatchEnabled": {
+                      "type": "boolean"
+                    },
+                    "gmailWatchEnabled": {
+                      "type": "boolean"
+                    },
+                    "inboundEmailDomain": {
+                      "type": "string"
+                    },
+                    "inboundEmailConfigured": {
+                      "type": "boolean"
+                    },
+                    "slackWebhooksEnabled": {
+                      "type": "boolean"
+                    },
+                    "outgoingWebhooksEnabled": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/integrations/sheets": {
+      "post": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Connect a parser to Google Sheets auto-export",
+        "operationId": "connectSheetsIntegration",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "parserId",
+                  "sheetTab",
+                  "lineItemsTab"
+                ],
+                "properties": {
+                  "parserId": {
+                    "type": "string"
+                  },
+                  "spreadsheetId": {
+                    "type": "string"
+                  },
+                  "spreadsheetTitle": {
+                    "type": "string"
+                  },
+                  "sheetTab": {
+                    "type": "string"
+                  },
+                  "lineItemsTab": {
+                    "type": "string"
+                  },
+                  "createNew": {
+                    "type": "boolean"
+                  },
+                  "authCode": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Google Sheets connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Disconnect Google Sheets from a parser",
+        "operationId": "disconnectSheetsIntegration",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          },
+          {
+            "name": "parserId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Google Sheets disconnected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/integrations/sheets/sync": {
+      "post": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Backfill unexported documents to connected Google Sheets",
+        "operationId": "syncSheetsIntegration",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "parserId"
+                ],
+                "properties": {
+                  "parserId": {
+                    "type": "string"
+                  },
+                  "limit": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sheets sync summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/integrations/watch/drive": {
+      "post": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Connect Google Drive folder watch for automated document ingestion",
+        "operationId": "connectDriveWatch",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "parserId",
+                  "folderId"
+                ],
+                "properties": {
+                  "parserId": {
+                    "type": "string"
+                  },
+                  "folderId": {
+                    "type": "string"
+                  },
+                  "authCode": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Drive watch connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/integrations/watch/gmail": {
+      "post": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Connect Gmail label watch for automated document ingestion",
+        "operationId": "connectGmailWatch",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "parserId",
+                  "labelId"
+                ],
+                "properties": {
+                  "parserId": {
+                    "type": "string"
+                  },
+                  "labelId": {
+                    "type": "string"
+                  },
+                  "authCode": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Gmail watch connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/integrations/slack": {
+      "post": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Configure encrypted Slack incoming webhook for organization alerts",
+        "operationId": "connectSlackIntegration",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "webhookUrl"
+                ],
+                "properties": {
+                  "webhookUrl": {
+                    "type": "string",
+                    "format": "uri"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Slack webhook connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Disconnect the workspace Slack webhook",
+        "operationId": "disconnectSlackIntegration",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Slack webhook disconnected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "const": "disconnected"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/integrations/slack/test": {
+      "post": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Send a synthetic test alert to the saved workspace Slack channel",
+        "operationId": "testSlackIntegration",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Slack accepted the test alert",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "const": "sent"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "Slack is not connected for this workspace"
+          },
+          "429": {
+            "description": "Test alert rate limit reached"
+          },
+          "502": {
+            "description": "Slack could not be reached or did not accept the test alert"
+          },
+          "503": {
+            "description": "Slack test service unavailable"
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/billing/checkout": {
+      "post": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Create or resume checkout for a trial or canceled subscription",
+        "description": "An administrator reopening the same plan resumes the existing unpaid\nPaddle transaction when possible. Changing plans requires confirmation\nthat the previous transaction can no longer collect payment.\n",
+        "operationId": "createBillingCheckout",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "planId",
+                  "returnUrl"
+                ],
+                "properties": {
+                  "attribution": {
+                    "$ref": "#/components/schemas/CampaignAttribution"
+                  },
+                  "planId": {
+                    "$ref": "#/components/schemas/PlanId"
+                  },
+                  "returnUrl": {
+                    "type": "string",
+                    "format": "uri"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Checkout session created or resumed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "url"
+                  ],
+                  "properties": {
+                    "provider": {
+                      "type": "string"
+                    },
+                    "sessionId": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentFailed"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "An active subscription, a payment in progress, or an unverified previous checkout prevents a new session. Refresh billing before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ProviderError"
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/billing/subscription/change": {
+      "post": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Upgrade or downgrade an active subscription plan in place",
+        "operationId": "changeBillingPlan",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "planId"
+                ],
+                "properties": {
+                  "planId": {
+                    "$ref": "#/components/schemas/PlanId"
+                  },
+                  "expectedPlanId": {
+                    "$ref": "#/components/schemas/PlanId"
+                  },
+                  "expectedPeriodQuotaGranted": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Period quota shown at confirmation. A stale value returns a conflict before billing."
+                  },
+                  "expectedPeriodStart": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Start of the billing period displayed at confirmation."
+                  },
+                  "confirmedCancelAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "deprecated": true,
+                    "description": "Retained for older clients. Plan changes never remove a scheduled cancellation. Review the subscription in the billing portal first."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Subscription plan updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organization"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentFailed"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "Subscription status, a pending change, stale terms or an unverified prorated charge prevent this update. After a downgrade, return to the highest plan already covered this period or wait for renewal before requesting a higher plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ProviderError"
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/billing/portal": {
+      "post": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Create a self-service billing customer portal session",
+        "operationId": "createBillingPortal",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "returnUrl"
+                ],
+                "properties": {
+                  "returnUrl": {
+                    "type": "string",
+                    "format": "uri"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Portal URL created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "url"
+                  ],
+                  "properties": {
+                    "provider": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentFailed"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ProviderError"
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/feedback": {
+      "post": {
+        "tags": [
+          "Dashboard API"
+        ],
+        "summary": "Submit authenticated workspace or document verifier feedback",
+        "operationId": "createOrgFeedback",
+        "security": [
+          {
+            "FirebaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgIdParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrgFeedbackRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Feedback received",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateFeedbackResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
           }
         }
       }
@@ -1571,6 +4185,17 @@
         "scheme": "bearer",
         "bearerFormat": "rp_live_api_key",
         "description": "Organization API key (`Authorization: Bearer rp_live_...`)."
+      },
+      "PreviewBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Short-lived preview token from the selected tool."
+      },
+      "LegacyPreviewToken": {
+        "type": "apiKey",
+        "in": "query",
+        "name": "token",
+        "description": "Legacy preview access only. Use the bearer header for new clients."
       },
       "FirebaseAuth": {
         "type": "http",
@@ -1626,6 +4251,16 @@
       }
     },
     "responses": {
+      "ExtractionQueueError": {
+        "description": "QUEUE_UNAVAILABLE means processing did not start and no credits were used. QUEUE_STATUS_UNKNOWN means the outcome could not be confirmed. Check details.documentId in the Inbox or with GET /v1/documents/{id} before submitting a new upload.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
       "BadRequest": {
         "description": "Invalid request payload",
         "content": {
@@ -1648,6 +4283,26 @@
       },
       "QuotaExceeded": {
         "description": "Organization credit balance insufficient",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "PaymentFailed": {
+        "description": "Billing provider payment failure or insufficient funds",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "ProviderError": {
+        "description": "Billing provider rejected request parameters",
         "content": {
           "application/json": {
             "schema": {
@@ -1731,7 +4386,8 @@
             "type": "string"
           },
           "code": {
-            "type": "string"
+            "type": "string",
+            "description": "Canonical API error code (e.g. INVALID_INPUT, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, RATE_LIMITED, QUOTA_EXCEEDED, TRIAL_ORG_LIMIT, BILLING_PAYMENT_FAILED, BILLING_PROVIDER_ERROR, ACTIVE_SUBSCRIPTION_EXISTS, NO_PENDING_INVITE, CANNOT_REMOVE_LAST_OWNER, SCHEMA_LOCK_BREAKING_CHANGE).\n"
           },
           "details": {
             "type": "object",
@@ -1952,6 +4608,10 @@
           "schemaLocked": {
             "type": "boolean"
           },
+          "autoExportVerified": {
+            "type": "boolean",
+            "default": true
+          },
           "fields": {
             "type": "array",
             "items": {
@@ -2045,6 +4705,10 @@
             "type": "boolean",
             "default": true
           },
+          "autoExportVerified": {
+            "type": "boolean",
+            "default": true
+          },
           "webhook": {
             "$ref": "#/components/schemas/ParserWebhookConfigInput"
           }
@@ -2074,6 +4738,9 @@
           "schemaLocked": {
             "type": "boolean"
           },
+          "autoExportVerified": {
+            "type": "boolean"
+          },
           "confirmBreakingChange": {
             "type": "boolean",
             "default": false
@@ -2098,9 +4765,48 @@
           "minConfidence",
           "flags"
         ],
+        "if": {
+          "required": [
+            "mathStatus"
+          ]
+        },
+        "then": {
+          "if": {
+            "properties": {
+              "mathStatus": {
+                "const": "verified"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "mathPassed": {
+                "const": true
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "mathPassed": {
+                "const": false
+              }
+            }
+          }
+        },
         "properties": {
           "mathPassed": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Compatibility field set to true for verified math."
+          },
+          "mathStatus": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "failed",
+              "insufficient_data",
+              "not_applicable"
+            ],
+            "description": "Deterministic reconciliation outcome. May be absent on legacy records."
           },
           "mathDiff": {
             "type": "number"
@@ -2114,6 +4820,7 @@
               "type": "string",
               "enum": [
                 "MATH_MISMATCH",
+                "MATH_INSUFFICIENT_DATA",
                 "LOW_CONFIDENCE",
                 "DUPLICATE_CANDIDATE",
                 "PRICE_ANOMALY",
@@ -2154,7 +4861,8 @@
               "poppler",
               "gemini",
               "openrouter_deepseek",
-              "docai_deepseek"
+              "docai_deepseek",
+              "docai_gemini"
             ]
           },
           "model": {
@@ -2164,9 +4872,37 @@
             "type": "integer"
           },
           "estimatedCostUsd": {
-            "type": "number"
+            "type": "number",
+            "minimum": 0,
+            "description": "USD estimate for the selected model response only. Excludes OCR, discarded attempts, and retries. This is not a bill."
+          },
+          "estimatedCostBasis": {
+            "type": "string",
+            "enum": [
+              "gemini_standard_2026",
+              "gemini_standard_2027",
+              "legacy_flat"
+            ],
+            "description": "Pricing basis. legacy_flat is the fixed fallback when usage-based pricing cannot be verified. Older records may omit this field."
           }
         }
+      },
+      "DocumentErrorCode": {
+        "type": "string",
+        "enum": [
+          "PASSWORD_PROTECTED",
+          "CORRUPT_PDF",
+          "TOO_LARGE",
+          "PAGE_LIMIT",
+          "ZIP_REJECTED",
+          "UNSUPPORTED_ATTACHMENT",
+          "WINMAIL_DAT_UNSUPPORTED",
+          "LINK_ONLY_EMAIL",
+          "QUOTA_EXCEEDED",
+          "QUEUE_UNAVAILABLE",
+          "SOURCE_UNAVAILABLE",
+          "ZDR_UNAVAILABLE"
+        ]
       },
       "Document": {
         "type": "object",
@@ -2184,6 +4920,10 @@
           "updatedAt"
         ],
         "properties": {
+          "bundledSample": {
+            "type": "boolean",
+            "description": "True for recognized copies of public FoliGrid examples."
+          },
           "id": {
             "type": "string"
           },
@@ -2192,6 +4932,11 @@
           },
           "parserId": {
             "type": "string"
+          },
+          "externalId": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "Optional caller reference, up to 512 UTF-8 bytes."
           },
           "source": {
             "type": "string",
@@ -2211,14 +4956,19 @@
               "processing",
               "ready",
               "needs_review",
+              "rejected_duplicate",
               "failed_preflight",
               "failed"
             ]
           },
           "errorCode": {
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DocumentErrorCode"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "pageCount": {
@@ -2318,6 +5068,24 @@
               ]
             }
           },
+          "exportedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "deletionPending": {
+            "type": "boolean",
+            "description": "File removal started. Retry deletion from the inbox if cleanup is incomplete."
+          },
+          "archivedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -2386,6 +5154,9 @@
               "string",
               "null"
             ]
+          },
+          "secret": {
+            "type": "string"
           }
         }
       },
@@ -2419,6 +5190,10 @@
               "null"
             ]
           },
+          "secret": {
+            "type": "string",
+            "description": "Webhook HMAC signing secret returned on initial 201 creation."
+          },
           "active": {
             "type": "boolean"
           },
@@ -2440,6 +5215,10 @@
           "expiresAt"
         ],
         "properties": {
+          "bundledSample": {
+            "type": "boolean",
+            "description": "True for recognized copies of public FoliGrid examples."
+          },
           "previewId": {
             "type": "string"
           },
@@ -2530,6 +5309,157 @@
           },
           "preview": {
             "$ref": "#/components/schemas/PublicPreview"
+          },
+          "remainingRuns": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Free runs left for the current tool and connection after this request."
+          },
+          "sourceDeleted": {
+            "type": "boolean",
+            "description": "The original upload was discarded after processing."
+          },
+          "tsv": {
+            "type": "string",
+            "description": "Table preview in tab-separated format when supported."
+          }
+        }
+      },
+      "OrgMemberRole": {
+        "type": "string",
+        "enum": [
+          "owner",
+          "admin",
+          "member"
+        ]
+      },
+      "OrgMember": {
+        "type": "object",
+        "required": [
+          "uid",
+          "email",
+          "role",
+          "joinedAt"
+        ],
+        "properties": {
+          "uid": {
+            "type": "string"
+          },
+          "orgId": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "role": {
+            "$ref": "#/components/schemas/OrgMemberRole"
+          },
+          "invitedBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "joinedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "InviteMemberRequest": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "role": {
+            "$ref": "#/components/schemas/OrgMemberRole"
+          },
+          "uid": {
+            "type": "string"
+          }
+        }
+      },
+      "InviteMemberResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/OrgMember"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "inviteUrl": {
+                "type": "string",
+                "format": "uri"
+              },
+              "emailSent": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
+      },
+      "AlertConfig": {
+        "type": "object",
+        "required": [
+          "emails",
+          "notifyOnMathFail",
+          "notifyOnDuplicate",
+          "notifyOnWebhookDlq"
+        ],
+        "properties": {
+          "emails": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "email"
+            }
+          },
+          "slackWebhookConfigured": {
+            "type": "boolean"
+          },
+          "notifyOnMathFail": {
+            "type": "boolean"
+          },
+          "notifyOnDuplicate": {
+            "type": "boolean"
+          },
+          "notifyOnWebhookDlq": {
+            "type": "boolean"
+          },
+          "notifyOnLowConfidence": {
+            "type": "boolean"
+          },
+          "notifyOnMissingRequired": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CampaignAttribution": {
+        "type": "object",
+        "description": "Optional consented campaign labels. Unknown values are ignored.",
+        "additionalProperties": false,
+        "properties": {
+          "utm_source": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "utm_medium": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "utm_campaign": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "utm_content": {
+            "type": "string",
+            "maxLength": 64
           }
         }
       },
@@ -2566,6 +5496,7 @@
               "trialing",
               "active",
               "past_due",
+              "paused",
               "canceled"
             ]
           },
@@ -2577,6 +5508,36 @@
               "paddle",
               "lemonsqueezy"
             ]
+          },
+          "billingCustomerId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "billingSubscriptionId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "periodQuotaGranted": {
+            "type": "integer",
+            "minimum": 0,
+            "readOnly": true,
+            "description": "Highest plan quota granted for the current period, excluding rollover."
+          },
+          "billingIsolated": {
+            "type": "boolean",
+            "readOnly": true,
+            "description": "The linked subscription belongs to another billing environment. Checkout, plan changes and the billing portal are unavailable."
+          },
+          "scheduledCancelAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
           "monthlyQuota": {
             "type": "integer"
@@ -2593,14 +5554,32 @@
           "autoDeletePiiLogs": {
             "type": "boolean"
           },
+          "emailAlertsConfigured": {
+            "type": "boolean",
+            "description": "An outgoing email sender is configured. Delivery is not guaranteed."
+          },
+          "alertConfig": {
+            "$ref": "#/components/schemas/AlertConfig"
+          },
           "availableCredits": {
             "type": "integer"
+          },
+          "currentUserRole": {
+            "$ref": "#/components/schemas/OrgMemberRole"
           },
           "currentPeriodStart": {
             "type": "string",
             "format": "date-time"
           },
           "currentPeriodEnd": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
             "type": "string",
             "format": "date-time"
           }
@@ -2635,6 +5614,12 @@
                 "type": "boolean"
               },
               "notifyOnWebhookDlq": {
+                "type": "boolean"
+              },
+              "notifyOnLowConfidence": {
+                "type": "boolean"
+              },
+              "notifyOnMissingRequired": {
                 "type": "boolean"
               }
             }
@@ -2739,6 +5724,192 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "InferParserResponse": {
+        "type": "object",
+        "required": [
+          "mode",
+          "fields",
+          "normalizationRules",
+          "mathValidation"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "ap_invoice",
+              "ap_po",
+              "custom"
+            ]
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SchemaField"
+            }
+          },
+          "normalizationRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NormalizationRule"
+            }
+          },
+          "mathValidation": {
+            "$ref": "#/components/schemas/MathValidationConfig"
+          }
+        }
+      },
+      "CreateOrgFeedbackRequest": {
+        "type": "object",
+        "required": [
+          "surface",
+          "category"
+        ],
+        "properties": {
+          "surface": {
+            "type": "string",
+            "enum": [
+              "sidebar_modal",
+              "document_verifier"
+            ]
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "bug",
+              "feature_idea",
+              "extraction_quality",
+              "question",
+              "general"
+            ]
+          },
+          "sentiment": {
+            "type": "string",
+            "enum": [
+              "positive",
+              "negative"
+            ]
+          },
+          "issueTags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "wrong_line_items",
+                "wrong_total_tax",
+                "wrong_bbox",
+                "missing_field",
+                "other"
+              ]
+            }
+          },
+          "message": {
+            "type": "string"
+          },
+          "wantsReply": {
+            "type": "boolean"
+          },
+          "contactEmail": {
+            "type": "string",
+            "format": "email"
+          },
+          "route": {
+            "type": "string"
+          },
+          "docId": {
+            "type": "string"
+          },
+          "parserId": {
+            "type": "string"
+          }
+        }
+      },
+      "CreatePublicFeedbackRequest": {
+        "type": "object",
+        "required": [
+          "surface",
+          "toolId",
+          "previewId",
+          "previewToken"
+        ],
+        "properties": {
+          "surface": {
+            "type": "string",
+            "enum": [
+              "minitool"
+            ]
+          },
+          "toolId": {
+            "$ref": "#/components/schemas/MiniToolId"
+          },
+          "previewId": {
+            "type": "string"
+          },
+          "previewToken": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "bug",
+              "feature_idea",
+              "extraction_quality",
+              "question",
+              "general"
+            ]
+          },
+          "sentiment": {
+            "type": "string",
+            "enum": [
+              "positive",
+              "negative"
+            ]
+          },
+          "issueTags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "wrong_line_items",
+                "wrong_total_tax",
+                "wrong_bbox",
+                "missing_field",
+                "other"
+              ]
+            }
+          },
+          "message": {
+            "type": "string"
+          },
+          "wantsReply": {
+            "type": "boolean"
+          },
+          "contactEmail": {
+            "type": "string",
+            "format": "email"
+          },
+          "route": {
+            "type": "string"
+          }
+        }
+      },
+      "CreateFeedbackResponse": {
+        "type": "object",
+        "required": [
+          "id",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "received"
+            ]
           }
         }
       }

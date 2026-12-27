@@ -1,0 +1,61 @@
+{
+  "name": "make_api_call",
+  "label": "Make an API Call",
+  "description": "Performs an arbitrary authorized API call.",
+  "type": "universal",
+  "connection": "foligrid_apikey",
+  "parameters": [
+    {
+      "name": "path",
+      "type": "text",
+      "label": "Endpoint",
+      "required": true,
+      "help": "Enter the endpoint relative to https://api.foligrid.com/v1/. For example, enter parsers for /v1/parsers.",
+      "validate": { "pattern": "^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$" }
+    },
+    {
+      "name": "method",
+      "type": "select",
+      "label": "Method",
+      "default": "GET",
+      "required": true,
+      "options": [
+        { "label": "GET", "value": "GET" },
+        { "label": "POST", "value": "POST" },
+        { "label": "PUT", "value": "PUT" },
+        { "label": "PATCH", "value": "PATCH" },
+        { "label": "DELETE", "value": "DELETE" }
+      ]
+    },
+    {
+      "name": "qs",
+      "type": "array",
+      "label": "Query String",
+      "spec": [
+        { "name": "key", "type": "text", "label": "Key", "required": true },
+        { "name": "value", "type": "text", "label": "Value" }
+      ]
+    },
+    { "name": "body", "type": "any", "label": "Body", "help": "Provide a JSON body for methods that require one." }
+  ],
+  "communication": {
+    "url": "/v1/{{parameters.path}}",
+    "method": "{{parameters.method}}",
+    "followRedirect": false,
+    "followAllRedirect": false,
+    "qs": { "{{...}}": "{{toCollection(parameters.qs, 'key', 'value')}}" },
+    "body": "{{parameters.body}}",
+    "type": "text",
+    "log": {
+      "sanitize": ["request.headers.authorization", "request.body", "request.qs", "response.body"]
+    },
+    "response": {
+      "output": { "body": "{{body}}", "headers": "{{headers}}", "statusCode": "{{statusCode}}" }
+    }
+  },
+  "interface": [
+    { "name": "body", "type": "any", "label": "Body" },
+    { "name": "headers", "type": "collection", "label": "Headers" },
+    { "name": "statusCode", "type": "number", "label": "Status Code" }
+  ]
+}

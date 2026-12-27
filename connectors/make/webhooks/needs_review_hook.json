@@ -1,0 +1,37 @@
+{
+  "name": "needs_review_hook",
+  "label": "FoliGrid Document Needs Review",
+  "type": "web",
+  "connection": "foligrid_apikey",
+  "parameters": [
+    {
+      "name": "parserId",
+      "type": "select",
+      "label": "Parser (Optional)",
+      "required": false,
+      "options": "rpc://list_parsers"
+    }
+  ],
+  "attach": {
+    "url": "/v1/hooks",
+    "method": "POST",
+    "body": {
+      "targetUrl": "{{webhook.url}}",
+      "event": "document.needs_review",
+      "parserId": "{{parameters.parserId}}"
+    },
+    "response": {
+      "data": {
+        "hookId": "{{body.hookId}}"
+      }
+    }
+  },
+  "detach": {
+    "url": "/v1/hooks/{{webhook.hookId}}",
+    "method": "DELETE"
+  },
+  "communication": {
+    "condition": "{{body.event === \"document.needs_review\" && body.status === \"needs_review\"}}",
+    "output": "{{body}}"
+  }
+}

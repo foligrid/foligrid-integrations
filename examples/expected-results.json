@@ -1,0 +1,36 @@
+[
+  {
+    "sample": "balanced",
+    "documentId": "doc_demo_balanced",
+    "status": "ready",
+    "route": "ready_for_delivery",
+    "mathStatus": "verified",
+    "mathDiff": 0,
+    "flags": [],
+    "creditsCharged": 1,
+    "invoice": {
+      "invoiceNumber": "INV-0418",
+      "currency": "USD",
+      "printedTotal": 277,
+      "lineItemCount": 3
+    }
+  },
+  {
+    "sample": "discrepancy",
+    "documentId": "doc_demo_discrepancy",
+    "status": "needs_review",
+    "route": "manual_review",
+    "mathStatus": "failed",
+    "mathDiff": 12,
+    "flags": [
+      "MATH_MISMATCH"
+    ],
+    "creditsCharged": 1,
+    "invoice": {
+      "invoiceNumber": "INV-0419",
+      "currency": "USD",
+      "printedTotal": 289,
+      "lineItemCount": 3
+    }
+  }
+]

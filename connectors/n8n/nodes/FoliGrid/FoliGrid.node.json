@@ -1,0 +1,10 @@
+{
+  "node": "n8n-nodes-foligrid.foliGrid",
+  "nodeVersion": "1.0",
+  "codexVersion": "1.0",
+  "categories": ["Data & Storage"],
+  "resources": {
+    "credentialDocumentation": [{ "url": "https://foligrid.com/docs/api" }],
+    "primaryDocumentation": [{ "url": "https://foligrid.com/docs/api" }]
+  }
+}

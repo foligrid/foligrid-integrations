@@ -1,7 +1,7 @@
 {
   "name": "find_document",
   "label": "Find Document",
-  "description": "Search extracted documents by invoice number, parser, or status.",
+  "description": "Returns documents filtered by invoice number, parser, or status. Use Get Document to look up a specific job.",
   "type": "search",
   "connection": "foligrid_apikey",
   "parameters": [
@@ -24,10 +24,11 @@
       "label": "Status",
       "required": false,
       "options": [
-        { "label": "Ready (Verified)", "value": "ready" },
+        { "label": "Ready", "value": "ready" },
         { "label": "Needs Review", "value": "needs_review" },
         { "label": "Queued", "value": "queued" },
         { "label": "Processing", "value": "processing" },
+        { "label": "Rejected Duplicate", "value": "rejected_duplicate" },
         { "label": "Failed Preflight", "value": "failed_preflight" },
         { "label": "Failed", "value": "failed" }
       ]
@@ -36,7 +37,9 @@
       "name": "limit",
       "type": "uinteger",
       "label": "Limit",
+      "help": "Maximum number of documents to return across all pages.",
       "default": 25,
+      "validate": { "min": 1 },
       "required": false
     }
   ],
@@ -47,9 +50,14 @@
       "invoice_number": "{{parameters.invoice_number}}",
       "parserId": "{{parameters.parserId}}",
       "status": "{{parameters.status}}",
-      "limit": "{{ifempty(parameters.limit, 25)}}"
+      "limit": "{{min(100, ifempty(parameters.limit, 25))}}"
+    },
+    "pagination": {
+      "qs": { "cursor": "{{body.nextCursor}}" },
+      "condition": "{{body.nextCursor}}"
     },
     "response": {
+      "limit": "{{ifempty(parameters.limit, 25)}}",
       "iterate": "{{body.documents}}",
       "output": "{{item}}"
     }

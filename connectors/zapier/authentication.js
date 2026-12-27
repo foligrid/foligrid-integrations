@@ -1,9 +1,4 @@
-const DEFAULT_BASE_URL = "https://api.foligrid.com";
-
-function getBaseUrl(bundle) {
-  const raw = (bundle && bundle.authData && bundle.authData.baseUrl) || DEFAULT_BASE_URL;
-  return String(raw).replace(/\/+$/, "");
-}
+const API_ORIGIN = "https://api.foligrid.com";
 
 const authentication = {
   type: "custom",
@@ -14,21 +9,13 @@ const authentication = {
       type: "password",
       required: true,
       helpText:
-        "Find your organization API key (`rp_live_...`) in FoliGrid under Integrations -> API Keys.",
-    },
-    {
-      key: "baseUrl",
-      label: "API Base URL",
-      type: "string",
-      required: false,
-      default: DEFAULT_BASE_URL,
-      helpText: "Leave default for FoliGrid Cloud (`https://api.foligrid.com`).",
+        "Find your organization API key in FoliGrid under Integrations → API Keys. The connection requires parsers:read. Grant extract for extraction, documents:read for lookups and trigger previews, and hooks:write for instant triggers.",
     },
   ],
-  test: async (z, bundle) => {
+  test: async (z) => {
     const response = await z.request({
       method: "GET",
-      url: `${getBaseUrl(bundle)}/v1/parsers`,
+      url: `${API_ORIGIN}/v1/parsers`,
       params: { status: "active" },
     });
     if (response.status >= 400) {
@@ -40,16 +27,20 @@ const authentication = {
     }
     return response.json;
   },
-  connectionLabel: (z, bundle) => {
-    const prefix = bundle.authData && bundle.authData.apiKey
-      ? String(bundle.authData.apiKey).slice(0, 12)
-      : "rp_live";
-    return `FoliGrid (${prefix}...)`;
-  },
 };
 
 function addAuthHeader(request, z, bundle) {
-  if (bundle && bundle.authData && bundle.authData.apiKey) {
+  if (!URL.canParse(request.url)) {
+    return request;
+  }
+
+  const url = new URL(request.url);
+  if (url.protocol !== "https:" || url.origin !== API_ORIGIN || url.username || url.password) {
+    return request;
+  }
+
+  request.redirect = "error";
+  if (bundle?.authData?.apiKey) {
     request.headers = request.headers || {};
     request.headers.Authorization = `Bearer ${bundle.authData.apiKey}`;
   }
@@ -57,8 +48,7 @@ function addAuthHeader(request, z, bundle) {
 }
 
 module.exports = {
-  DEFAULT_BASE_URL,
-  getBaseUrl,
+  API_ORIGIN,
   authentication,
   addAuthHeader,
 };

@@ -6,9 +6,21 @@
   "type": "commonjs",
   "main": "index.js",
   "scripts": {
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "test:platform": "node --test test/platform.integration.js"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "zapier-platform-core": "19.4.0"
+  },
+  "devDependencies": {
+    "nock": "14.0.17"
+  },
+  "overrides": {
+    "zapier-platform-core": {
+      "semver": "7.8.6"
+    }
   }
 }

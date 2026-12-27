@@ -1,0 +1,40 @@
+{
+  "name": "get_document",
+  "label": "Get Document",
+  "description": "Get one document by ID, including the current status of a queued extraction.",
+  "type": "action",
+  "connection": "foligrid_apikey",
+  "parameters": [
+    {
+      "name": "documentId",
+      "type": "text",
+      "label": "Document ID",
+      "required": true,
+      "help": "Map the queued document ID from Extract Document, or enter an existing document ID. Do not paste a URL.",
+      "validate": {
+        "pattern": "^[a-zA-Z0-9_-]{3,128}$"
+      }
+    }
+  ],
+  "communication": {
+    "url": "/v1/documents/{{parameters.documentId}}",
+    "method": "GET",
+    "response": {
+      "output": "{{body}}"
+    }
+  },
+  "interface": [
+    {"name": "id", "type": "text", "label": "Document ID"},
+    {"name": "parserId", "type": "text", "label": "Parser ID"},
+    {"name": "status", "type": "text", "label": "Status"},
+    {"name": "errorCode", "type": "text", "label": "Error Code"},
+    {"name": "externalId", "type": "text", "label": "External Reference ID"},
+    {"name": "pageCount", "type": "number", "label": "Page Count"},
+    {"name": "creditsCharged", "type": "number", "label": "Credits Charged"},
+    {"name": "normalizedInvoiceNumber", "type": "text", "label": "Normalized Invoice Number"},
+    {"name": "grandTotalCents", "type": "number", "label": "Grand Total (Cents)"},
+    {"name": "currency", "type": "text", "label": "Currency"},
+    {"name": "validation", "type": "collection", "label": "Validation"},
+    {"name": "extractedSummary", "type": "collection", "label": "Extracted Summary"}
+  ]
+}

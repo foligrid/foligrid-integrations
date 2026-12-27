@@ -1,20 +1,9 @@
 {
   "name": "new_document_hook",
-  "label": "FoliGrid Document Event Hook",
+  "label": "FoliGrid Document Ready",
   "type": "web",
   "connection": "foligrid_apikey",
   "parameters": [
-    {
-      "name": "event",
-      "type": "select",
-      "label": "Event",
-      "required": true,
-      "default": "document.ready",
-      "options": [
-        { "label": "Document Ready (Verified)", "value": "document.ready" },
-        { "label": "Document Needs Review", "value": "document.needs_review" }
-      ]
-    },
     {
       "name": "parserId",
       "type": "select",
@@ -28,7 +17,7 @@
     "method": "POST",
     "body": {
       "targetUrl": "{{webhook.url}}",
-      "event": "{{parameters.event}}",
+      "event": "document.ready",
       "parserId": "{{parameters.parserId}}"
     },
     "response": {
@@ -42,6 +31,7 @@
     "method": "DELETE"
   },
   "communication": {
+    "condition": "{{body.event === \"document.ready\" && body.status === \"ready\"}}",
     "output": "{{body}}"
   }
 }

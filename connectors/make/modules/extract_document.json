@@ -33,8 +33,8 @@
     {
       "name": "sync",
       "type": "boolean",
-      "label": "Synchronous When Possible",
-      "default": true,
+      "label": "Wait for the result",
+      "help": "Leave unset to let FoliGrid queue scans, images and multi-page PDFs. A queued job returns a document ID and a polling URL.",
       "required": false
     }
   ],
@@ -56,6 +56,7 @@
   "interface": [
     { "name": "id", "type": "text", "label": "Document ID" },
     { "name": "documentId", "type": "text", "label": "Queued Document ID" },
+    { "name": "pollUrl", "type": "url", "label": "Polling URL" },
     { "name": "status", "type": "text", "label": "Status" },
     { "name": "validation", "type": "collection", "label": "Validation" },
     { "name": "extractedSummary", "type": "collection", "label": "Extracted Summary" }
