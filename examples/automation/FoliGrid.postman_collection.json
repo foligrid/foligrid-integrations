@@ -1,0 +1,251 @@
+{
+  "info": {
+    "name": "FoliGrid • Check invoice totals before Google Sheets",
+    "description": "Open the saved examples to compare a $277 invoice with one that prints $289. No key is needed to read the examples. Sending a request uses the live FoliGrid API. Extraction can use credits and trigger configured deliveries. For an authorized live test, use a dedicated workspace, keep foligridApiKey private and set parserId, sample and documentId manually. See https://foligrid.com/docs/api.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "type": "string",
+        "value": "{{foligridApiKey}}"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "parserId",
+      "type": "string",
+      "value": "prs_demo"
+    },
+    {
+      "key": "documentId",
+      "type": "string",
+      "value": "doc_demo_balanced"
+    },
+    {
+      "key": "sample",
+      "type": "string",
+      "value": "balanced",
+      "description": "Choose balanced or discrepancy."
+    }
+  ],
+  "item": [
+    {
+      "name": "List Active Parsers",
+      "protocolProfileBehavior": {
+        "followRedirects": false,
+        "disableCookies": true
+      },
+      "request": {
+        "method": "GET",
+        "url": "https://api.foligrid.com/v1/parsers?status=active",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "description": "Requires parsers:read. Set parserId to the active invoice parser ID. Use an isolated test parser with math checks enabled."
+      },
+      "response": [
+        {
+          "name": "Active invoice parser",
+          "code": 200,
+          "status": "OK",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"parsers\": [\n    {\n      \"id\": \"prs_demo\",\n      \"orgId\": \"org_demo\",\n      \"name\": \"Invoice checks\",\n      \"slug\": \"invoices-demo\",\n      \"inboundAddress\": \"invoice@example.invalid\",\n      \"mode\": \"ap_invoice\",\n      \"schemaVersion\": 1,\n      \"schemaLocked\": true,\n      \"autoExportVerified\": true,\n      \"fields\": [\n        {\n          \"key\": \"invoice_number\",\n          \"type\": \"string\"\n        },\n        {\n          \"key\": \"grand_total\",\n          \"type\": \"currency\"\n        },\n        {\n          \"key\": \"line_items\",\n          \"type\": \"array\"\n        }\n      ],\n      \"normalizationRules\": [],\n      \"mathValidation\": {\n        \"enabled\": true,\n        \"tolerance\": 0.02\n      },\n      \"status\": \"active\"\n    }\n  ]\n}",
+          "originalRequest": {
+            "method": "GET",
+            "url": "https://api.foligrid.com/v1/parsers?status=active",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Requires parsers:read. Set parserId to the active invoice parser ID. Use an isolated test parser with math checks enabled."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Extract Document",
+      "protocolProfileBehavior": {
+        "followRedirects": false,
+        "disableCookies": true
+      },
+      "request": {
+        "method": "POST",
+        "url": "https://api.foligrid.com/v1/parsers/{{parserId}}/extract?sync=false",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Requires extract or documents:write. Choose balanced or discrepancy for sample. Submit once. Set documentId from a 202 response or id from a 200 response. If the outcome is unknown, check the inbox before retrying.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"fileUrl\": \"https://foligrid.com/samples/invoice-{{sample}}.pdf\",\n  \"filename\": \"invoice-{{sample}}.pdf\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": [
+        {
+          "name": "INV-0418 queued",
+          "code": 202,
+          "status": "Accepted",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"documentId\": \"doc_demo_balanced\",\n  \"status\": \"queued\",\n  \"pollUrl\": \"https://api.foligrid.com/v1/documents/doc_demo_balanced\"\n}",
+          "originalRequest": {
+            "method": "POST",
+            "url": "https://api.foligrid.com/v1/parsers/prs_demo/extract?sync=false",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Requires extract or documents:write. Choose balanced or discrepancy for sample. Submit once. Set documentId from a 202 response or id from a 200 response. If the outcome is unknown, check the inbox before retrying.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fileUrl\": \"https://foligrid.com/samples/invoice-balanced.pdf\",\n  \"filename\": \"invoice-balanced.pdf\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "INV-0419 queued",
+          "code": 202,
+          "status": "Accepted",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"documentId\": \"doc_demo_discrepancy\",\n  \"status\": \"queued\",\n  \"pollUrl\": \"https://api.foligrid.com/v1/documents/doc_demo_discrepancy\"\n}",
+          "originalRequest": {
+            "method": "POST",
+            "url": "https://api.foligrid.com/v1/parsers/prs_demo/extract?sync=false",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Requires extract or documents:write. Choose balanced or discrepancy for sample. Submit once. Set documentId from a 202 response or id from a 200 response. If the outcome is unknown, check the inbox before retrying.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fileUrl\": \"https://foligrid.com/samples/invoice-discrepancy.pdf\",\n  \"filename\": \"invoice-discrepancy.pdf\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Get Document by ID",
+      "protocolProfileBehavior": {
+        "followRedirects": false,
+        "disableCookies": true
+      },
+      "request": {
+        "method": "GET",
+        "url": "https://api.foligrid.com/v1/documents/{{documentId}}",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "description": "Requires documents:read. For queued or processing, wait and look up this ID again. Use only ready documents with verified math and an empty flags array for the sample spreadsheet. Read the saved responses to compare the two cases."
+      },
+      "response": [
+        {
+          "name": "INV-0418 — totals match",
+          "code": 200,
+          "status": "OK",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"id\": \"doc_demo_balanced\",\n  \"orgId\": \"org_demo\",\n  \"parserId\": \"prs_demo\",\n  \"source\": \"api\",\n  \"status\": \"ready\",\n  \"pageCount\": 1,\n  \"creditsCharged\": 1,\n  \"freeReparsesUsed24h\": 0,\n  \"validation\": {\n    \"mathPassed\": true,\n    \"mathStatus\": \"verified\",\n    \"mathDiff\": 0,\n    \"minConfidence\": 0.99,\n    \"flags\": []\n  },\n  \"extractedSummary\": {\n    \"vendor_name\": \"Northstar Supply\",\n    \"invoice_number\": \"INV-0418\",\n    \"invoice_date\": \"2026-12-18\",\n    \"due_date\": \"2027-01-17\",\n    \"po_number\": \"PO-2308\",\n    \"currency\": \"USD\",\n    \"subtotal\": 250,\n    \"tax_amount\": 20,\n    \"tax_treatment\": \"exclusive\",\n    \"shipping\": 12,\n    \"discount\": 5,\n    \"grand_total\": 277,\n    \"line_items\": [\n      {\n        \"sku\": \"BX-80\",\n        \"description\": \"Shipping boxes\",\n        \"qty\": 80,\n        \"unit_price\": 1.5,\n        \"line_total\": 120\n      },\n      {\n        \"sku\": \"WR-06\",\n        \"description\": \"Stretch wrap rolls\",\n        \"qty\": 6,\n        \"unit_price\": 15,\n        \"line_total\": 90\n      },\n      {\n        \"sku\": \"TP-10\",\n        \"description\": \"Packing tape\",\n        \"qty\": 10,\n        \"unit_price\": 4,\n        \"line_total\": 40\n      }\n    ]\n  },\n  \"createdAt\": \"2026-12-18T12:00:00Z\",\n  \"updatedAt\": \"2026-12-18T12:00:02Z\"\n}",
+          "originalRequest": {
+            "method": "GET",
+            "url": "https://api.foligrid.com/v1/documents/doc_demo_balanced",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Requires documents:read. For queued or processing, wait and look up this ID again. Use only ready documents with verified math and an empty flags array for the sample spreadsheet. Read the saved responses to compare the two cases."
+          }
+        },
+        {
+          "name": "INV-0419 — $12 discrepancy",
+          "code": 200,
+          "status": "OK",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"id\": \"doc_demo_discrepancy\",\n  \"orgId\": \"org_demo\",\n  \"parserId\": \"prs_demo\",\n  \"source\": \"api\",\n  \"status\": \"needs_review\",\n  \"pageCount\": 1,\n  \"creditsCharged\": 1,\n  \"freeReparsesUsed24h\": 0,\n  \"validation\": {\n    \"mathPassed\": false,\n    \"mathStatus\": \"failed\",\n    \"mathDiff\": 12,\n    \"minConfidence\": 0.99,\n    \"flags\": [\n      \"MATH_MISMATCH\"\n    ]\n  },\n  \"extractedSummary\": {\n    \"vendor_name\": \"Northstar Supply\",\n    \"invoice_number\": \"INV-0419\",\n    \"invoice_date\": \"2026-12-18\",\n    \"due_date\": \"2027-01-17\",\n    \"po_number\": \"PO-2308\",\n    \"currency\": \"USD\",\n    \"subtotal\": 250,\n    \"tax_amount\": 20,\n    \"tax_treatment\": \"exclusive\",\n    \"shipping\": 12,\n    \"discount\": 5,\n    \"grand_total\": 289,\n    \"line_items\": [\n      {\n        \"sku\": \"BX-80\",\n        \"description\": \"Shipping boxes\",\n        \"qty\": 80,\n        \"unit_price\": 1.5,\n        \"line_total\": 120\n      },\n      {\n        \"sku\": \"WR-06\",\n        \"description\": \"Stretch wrap rolls\",\n        \"qty\": 6,\n        \"unit_price\": 15,\n        \"line_total\": 90\n      },\n      {\n        \"sku\": \"TP-10\",\n        \"description\": \"Packing tape\",\n        \"qty\": 10,\n        \"unit_price\": 4,\n        \"line_total\": 40\n      }\n    ]\n  },\n  \"createdAt\": \"2026-12-18T12:00:00Z\",\n  \"updatedAt\": \"2026-12-18T12:00:02Z\"\n}",
+          "originalRequest": {
+            "method": "GET",
+            "url": "https://api.foligrid.com/v1/documents/doc_demo_discrepancy",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Requires documents:read. For queued or processing, wait and look up this ID again. Use only ready documents with verified math and an empty flags array for the sample spreadsheet. Read the saved responses to compare the two cases."
+          }
+        }
+      ]
+    }
+  ]
+}

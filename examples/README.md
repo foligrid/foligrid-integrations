@@ -4,6 +4,8 @@ Use the same workflow for a balanced invoice and one with a $12 discrepancy. The
 
 [Try the invoice samples in your browser](https://foligrid.com/tools/invoice-pdf-to-excel?utm_source=github&utm_medium=referral&utm_campaign=invoice_checks&utm_content=sample_pack)
 
+Building an integration? [Inspect the saved Postman responses](automation/FoliGrid.postman_collection.json) or [copy the three cURL actions and webhook examples](automation/). You can compare both invoices without sending a request.
+
 ## 1. Run the offline demo
 
 Open a terminal in this directory and use Node.js 22 or newer. No packages or API key are required.
@@ -53,4 +55,4 @@ Use `ready_for_delivery` to stage a draft bill or spreadsheet row. The example r
 
 To replace polling in a recurring workflow, subscribe to the signed `document.ready` and `document.needs_review` events on your parser. Verify the webhook signature, retrieve the document, and apply the same routing rules before writing to your destination. [FoliGrid API reference](https://foligrid.com/docs/api)
 
-Run the offline checks with `node --test invoice-extraction.test.mjs`.
+Run the offline checks with `node --test invoice-extraction.test.mjs automation-kit.test.mjs`.
