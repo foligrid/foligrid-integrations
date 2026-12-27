@@ -1,4 +1,5 @@
-const { API_ORIGIN } = require("../authentication");
+const { listDocuments } = require("../documents");
+const parserField = require("../parser_field");
 const restHook = require("./rest_hook");
 
 async function listReadyDocuments(z, bundle) {
@@ -6,12 +7,7 @@ async function listReadyDocuments(z, bundle) {
   if (bundle.inputData && bundle.inputData.parserId) {
     params.parserId = bundle.inputData.parserId;
   }
-  const response = await z.request({
-    method: "GET",
-    url: `${API_ORIGIN}/v1/documents`,
-    params,
-  });
-  return (response.json && response.json.documents) || [];
+  return listDocuments(z, params);
 }
 
 module.exports = {
@@ -24,13 +20,7 @@ module.exports = {
   operation: {
     type: "hook",
     inputFields: [
-      {
-        key: "parserId",
-        label: "Parser ID",
-        type: "string",
-        required: false,
-        helpText: "Optional. Filter notifications to a specific FoliGrid parser ID.",
-      },
+      parserField(false, "Leave blank to receive notifications from all eligible parsers."),
     ],
     ...restHook("document.ready"),
     performList: listReadyDocuments,

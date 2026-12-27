@@ -1,4 +1,6 @@
 const { API_ORIGIN } = require("../authentication");
+const { listDocuments } = require("../documents");
+const parserField = require("../parser_field");
 
 async function findDocument(z, bundle) {
   const { documentId, invoice_number, parserId, status } = bundle.inputData;
@@ -10,6 +12,7 @@ async function findDocument(z, bundle) {
     const response = await z.request({
       method: "GET",
       url: `${API_ORIGIN}/v1/documents/${encodeURIComponent(id)}`,
+      raw: true,
       skipThrowForStatus: true,
     });
     if (response.status === 404) {
@@ -18,7 +21,7 @@ async function findDocument(z, bundle) {
     if (response.status >= 400) {
       response.throwForStatus();
     }
-    return [response.json];
+    return [await response.json()];
   }
 
   const params = {
@@ -34,13 +37,7 @@ async function findDocument(z, bundle) {
     params.status = status;
   }
 
-  const response = await z.request({
-    method: "GET",
-    url: `${API_ORIGIN}/v1/documents`,
-    params,
-  });
-
-  return (response.json && response.json.documents) || [];
+  return listDocuments(z, params);
 }
 
 module.exports = {
@@ -66,12 +63,7 @@ module.exports = {
         required: false,
         helpText: "Normalized or raw invoice number to search.",
       },
-      {
-        key: "parserId",
-        label: "Parser ID",
-        type: "string",
-        required: false,
-      },
+      parserField(false, "Filter by parser when searching without a Document ID."),
       {
         key: "status",
         label: "Status",

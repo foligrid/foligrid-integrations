@@ -42,6 +42,7 @@ function restHook(event) {
         await z.request({
           method: "DELETE",
           url: `${API_ORIGIN}/v1/hooks/${encodeURIComponent(hookId)}`,
+          raw: true,
         });
       }
       return {};

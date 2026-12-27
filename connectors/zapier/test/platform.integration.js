@@ -72,6 +72,113 @@ test("Zapier Core validates the integration definition", async () => {
   assert.deepEqual(results, []);
 });
 
+const parserFieldChoicesMethod = (operationPath, operation) => {
+  const index = operation.inputFields.findIndex(({ key }) => key === "parserId");
+  return `${operationPath}.inputFields.${index}.choices.perform`;
+};
+
+const extractionParserChoices = parserFieldChoicesMethod("creates.extract_document.operation", extraction);
+
+test("Zapier Core fills each Parser dropdown from the active parsers endpoint", async () => {
+  const parsers = [
+    { id: "prs_invoice", name: "AP Invoices", inboundAddress: "private-fixture@in.foligrid.com" },
+    { id: "prs_po", name: "Purchase Orders" },
+  ];
+  for (const [operationPath, operation, required] of [
+    ["triggers.new_verified_document.operation", trigger, false],
+    ["triggers.document_needs_review.operation", needsReview, false],
+    ["creates.extract_document.operation", extraction, true],
+    ["searches.find_document.operation", search, false],
+  ]) {
+    const field = operation.inputFields.find(({ key }) => key === "parserId");
+    assert.equal(field.label, "Parser");
+    assert.equal(field.required, required);
+    const api = nock(API_ORIGIN, {
+      reqheaders: { authorization: `Bearer ${authData.apiKey}` },
+    })
+      .get("/v1/parsers")
+      .query({ status: "active" })
+      .reply(200, { parsers });
+
+    const logs = [];
+    const { results } = await handler({
+      command: "execute",
+      method: parserFieldChoicesMethod(operationPath, operation),
+      bundle: { authData, meta: { isFillingDynamicDropdown: true } },
+      customLogger: (message, data) => logs.push({ message, data }),
+    });
+    assert.deepEqual(results, {
+      results: [
+        { id: "prs_invoice", label: "AP Invoices" },
+        { id: "prs_po", label: "Purchase Orders" },
+      ],
+    });
+    assert.ok(logs.some(({ data }) => data.log_type === "http"));
+    assert.doesNotMatch(JSON.stringify(logs), /private-fixture|rp_live_platform_fixture/);
+    api.done();
+  }
+});
+
+test("Zapier Core returns no parser options for an empty organization", async () => {
+  const api = nock(API_ORIGIN)
+    .get("/v1/parsers")
+    .query({ status: "active" })
+    .reply(200, { parsers: [] });
+
+  const { results } = await handler({ command: "execute", method: extractionParserChoices, bundle: { authData } });
+  assert.deepEqual(results, { results: [] });
+  api.done();
+});
+
+test("Zapier Core only returns a connection check and omits parser configuration from logs", async () => {
+  const api = nock(API_ORIGIN, {
+    reqheaders: { authorization: `Bearer ${authData.apiKey}` },
+  })
+    .get("/v1/parsers")
+    .query({ status: "active" })
+    .reply(200, { parsers: [{ id: "prs_fixture", inboundAddress: "private-auth-fixture@in.foligrid.com" }] });
+
+  const logs = [];
+  const { results } = await handler({
+    command: "execute",
+    method: "authentication.test",
+    bundle: { authData },
+    customLogger: (message, data) => logs.push({ message, data }),
+  });
+  assert.deepEqual(results, { authenticated: true });
+  assert.ok(logs.some(({ data }) => data.log_type === "http"));
+  assert.doesNotMatch(JSON.stringify(logs), /private-auth-fixture|rp_live_platform_fixture/);
+  api.done();
+});
+
+test("Zapier Core reports a failed connection check without returning the API error body", async () => {
+  const api = nock(API_ORIGIN)
+    .get("/v1/parsers")
+    .query({ status: "active" })
+    .reply(403, { error: "private-auth-error-fixture", code: "FORBIDDEN" });
+
+  const logs = [];
+  await assert.rejects(handler({
+    command: "execute",
+    method: "authentication.test",
+    bundle: { authData },
+    customLogger: (message, data) => logs.push({ message, data }),
+  }), /Authentication failed with status 403/);
+  assert.ok(logs.some(({ data }) => data.log_type === "http"));
+  assert.doesNotMatch(JSON.stringify(logs), /private-auth-error-fixture|rp_live_platform_fixture/);
+  api.done();
+});
+
+test("Zapier Core surfaces a permission error when loading parser options", async () => {
+  const api = nock(API_ORIGIN)
+    .get("/v1/parsers")
+    .query({ status: "active" })
+    .reply(403, { error: "api key does not have the required scope", code: "FORBIDDEN" });
+
+  await assert.rejects(handler({ command: "execute", method: extractionParserChoices, bundle: { authData } }), /403/);
+  api.done();
+});
+
 test("Zapier Core registers, previews, delivers, and removes a document.ready subscription", async () => {
   const targetUrl = "https://hooks.zapier.com/hooks/catch/123/callback-fixture";
   const parserId = readyPayload.parserId;
@@ -132,13 +239,54 @@ test("Zapier Core returns a document.needs_review event with its validation fiel
   }), [reviewPayload]);
 });
 
+for (const [label, method, endpoint, query] of [
+  ["Ready preview", "triggers.new_verified_document.operation.performList", "/v1/documents", { status: "ready", limit: 25 }],
+  ["Needs Review preview", "triggers.document_needs_review.operation.performList", "/v1/documents", { status: "needs_review", limit: 25 }],
+  ["document search", "searches.find_document.operation.perform", "/v1/documents", { limit: 10 }],
+  ["exact document lookup", "searches.find_document.operation.perform", "/v1/documents/doc_queued_fixture", {}],
+]) {
+  test(`Zapier Core returns the ${label} results without logging their contents over HTTP`, async () => {
+    const document = {
+      ...documentDetails,
+      status: query.status ?? documentDetails.status,
+      extractedSummary: { invoice_number: "private-document-result-fixture" },
+    };
+    const exactLookup = endpoint.endsWith(`/${document.id}`);
+    const response = exactLookup ? document : { documents: [document] };
+    const api = nock(API_ORIGIN)
+      .get(endpoint)
+      .query(query)
+      .reply(200, response);
+
+    const httpLogs = [];
+    const { results } = await handler({
+      command: "execute",
+      method,
+      bundle: { authData, inputData: exactLookup ? { documentId: document.id } : {} },
+      customLogger: (message, data) => {
+        if (data.log_type === "http") {
+          httpLogs.push({ message, data });
+        }
+      },
+    });
+    assert.deepEqual(results, [document]);
+    assert.ok(httpLogs.length > 0);
+    assert.doesNotMatch(JSON.stringify(httpLogs), /private-document-result-fixture|rp_live_platform_fixture/);
+    api.done();
+  });
+}
+
 test("Zapier Core explains the required permission when hook registration is forbidden", async () => {
   const targetUrl = "https://hooks.zapier.com/hooks/catch/123/callback-forbidden";
   const api = nock(API_ORIGIN)
     .post("/v1/hooks", { targetUrl, event: "document.ready", parserId: null })
     .reply(403, { error: "api key does not have the required scope", code: "FORBIDDEN" });
 
-  await assert.rejects(appTester(trigger.performSubscribe, { authData, targetUrl }), (error) => {
+  await assert.rejects(appTester(trigger.performSubscribe, {
+    authData,
+    targetUrl,
+    inputData: { parserId: null },
+  }), (error) => {
     assert.match(error.message, /hooks:write/);
     assert.doesNotMatch(error.message, /callback-forbidden|rp_live_platform_fixture/);
     return true;
@@ -178,6 +326,20 @@ for (const [label, input, query, responseStatus] of [
     api.done();
   });
 }
+
+test("Zapier Core treats blank optional extraction fields as unset", async () => {
+  const fileUrl = "https://files.example/invoice.pdf";
+  const api = nock(API_ORIGIN)
+    .post("/v1/parsers/prs_fixture/extract", { fileUrl })
+    .query({})
+    .reply(202, queuedResult);
+
+  assert.deepEqual(await appTester(extraction.perform, {
+    authData,
+    inputData: { parserId: "prs_fixture", fileUrl, filename: "", externalId: null, sync: "" },
+  }), queuedResult);
+  api.done();
+});
 
 test("Zapier Core reports a preflight failure without logging the source URL or document body", async () => {
   const fileUrl = "https://files.example/invoice.pdf?signature=signed-url-fixture";
@@ -285,7 +447,10 @@ test("Zapier Core searches the first page by the existing filters", async () => 
     .query({ ...inputData, limit: 10 })
     .reply(200, { documents: [duplicate], nextCursor: "next_cursor_fixture" });
 
-  assert.deepEqual(await appTester(search.perform, { authData, inputData }), [duplicate]);
+  assert.deepEqual(await appTester(search.perform, {
+    authData,
+    inputData: { ...inputData, documentId: "" },
+  }), [duplicate]);
   api.done();
 });
 
@@ -314,12 +479,14 @@ test("Zapier Core rejects redirects before sending requests to another origin", 
   })
     .get("/v1/parsers")
     .query({ status: "active" })
+    .twice()
     .reply(302, "", { Location: "https://other.api.foligrid.com/v1/parsers" });
   const redirect = nock("https://other.api.foligrid.com")
     .get("/v1/parsers")
     .reply(200, { parsers: [] });
 
   await assert.rejects(appTester(app.authentication.test, { authData }), /redirect/i);
+  await assert.rejects(handler({ command: "execute", method: extractionParserChoices, bundle: { authData } }), /redirect/i);
   api.done();
   assert.equal(redirect.isDone(), false);
 });

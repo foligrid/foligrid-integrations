@@ -8,6 +8,7 @@ const { version, dependencies } = require("./package.json");
 module.exports = {
   version,
   platformVersion: dependencies["zapier-platform-core"],
+  flags: { cleanInputData: true },
   authentication,
   beforeRequest: [addAuthHeader],
   triggers: {

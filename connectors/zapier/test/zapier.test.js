@@ -20,6 +20,7 @@ function createMockZ(handler) {
 
 test("Zapier app exposes required triggers, creates, searches, and auth", () => {
   assert.equal(app.authentication.type, "custom");
+  assert.equal(app.flags.cleanInputData, true);
   assert.ok(app.beforeRequest.length >= 1);
   assert.ok(app.triggers.new_verified_document);
   assert.ok(app.triggers.document_needs_review);
@@ -47,9 +48,10 @@ test("connection setup uses the official API and never includes parts of the key
 
   const z = createMockZ(async (req) => {
     assert.equal(req.url, "https://api.foligrid.com/v1/parsers");
-    return { status: 200, json: { parsers: [] } };
+    assert.equal(req.raw, true);
+    return new Response(JSON.stringify({ parsers: [] }));
   });
-  await app.authentication.test(z, { authData });
+  assert.deepEqual(await app.authentication.test(z, { authData }), { authenticated: true });
 });
 
 test("addAuthHeader keeps the key off requests outside the official HTTPS origin", () => {
@@ -88,7 +90,7 @@ test("new_verified_document REST hook subscribe, perform, unsubscribe, and polli
     if (req.method === "DELETE") {
       return { status: 204, json: {} };
     }
-    return { status: 200, json: { documents: [trigger.operation.sample] } };
+    return { status: 200, json: async () => ({ documents: [trigger.operation.sample] }) };
   });
 
   const sub = await trigger.operation.performSubscribe(z, {
@@ -150,10 +152,11 @@ test("document_needs_review subscribes to document.needs_review and handles unif
 
   await trigger.operation.performSubscribe(z, {
     targetUrl: "https://hooks.zapier.com/hooks/catch/2/xyz",
-    inputData: {},
+    inputData: { parserId: "" },
     authData: {},
   });
   assert.equal(capturedBody.event, "document.needs_review");
+  assert.equal(capturedBody.parserId, null);
 
   const reviewItems = await trigger.operation.perform(z, {
     cleanedRequest: {
@@ -217,7 +220,7 @@ test("find_document queries /v1/documents with invoice_number", async () => {
     capturedReq = req;
     return {
       status: 200,
-      json: { documents: [app.searches.find_document.operation.sample] },
+      json: async () => ({ documents: [app.searches.find_document.operation.sample] }),
     };
   });
 

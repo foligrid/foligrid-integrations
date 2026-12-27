@@ -17,6 +17,8 @@ const authentication = {
       method: "GET",
       url: `${API_ORIGIN}/v1/parsers`,
       params: { status: "active" },
+      raw: true,
+      skipThrowForStatus: true,
     });
     if (response.status >= 400) {
       throw new z.errors.Error(
@@ -25,7 +27,8 @@ const authentication = {
         response.status
       );
     }
-    return response.json;
+    await response.arrayBuffer();
+    return { authenticated: true };
   },
 };
 

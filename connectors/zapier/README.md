@@ -13,6 +13,12 @@ In **Extract Document**, leave **Wait for Synchronous Result** blank to use the 
 
 **Document Ready** subscribes to `document.ready`. Enable **Auto-export verified documents** on the parser to receive this event. **Document Needs Review** subscribes to `document.needs_review` and works with either setting. Use `validation.mathStatus` to check whether the API verified the amounts.
 
+## Selecting a parser and handling data
+
+The Parser field loads active parser names from the connected account. Select a name or map an existing parser ID. Map the extraction result directly into Document ID to avoid browsing unrelated documents. The connection test returns only the result of the check.
+
+The connector keeps response bodies out of Zapier’s HTTP logs. Request paths and query parameters may include document identifiers or invoice numbers. Step outputs can contain extracted data in Zap history. Test with fictional documents and check your workspace history and retention settings before using business data.
+
 ## Test locally
 
 From this directory, use Node.js 22 or newer.

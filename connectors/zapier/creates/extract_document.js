@@ -1,5 +1,6 @@
 const { Readable } = require("node:stream");
 const { API_ORIGIN } = require("../authentication");
+const parserField = require("../parser_field");
 
 const extractionErrorMessages = new Map([
   ["INVALID_FILE_URL", "Enter a valid public or pre-signed HTTPS file URL."],
@@ -63,13 +64,7 @@ module.exports = {
   },
   operation: {
     inputFields: [
-      {
-        key: "parserId",
-        label: "Parser ID",
-        type: "string",
-        required: true,
-        helpText: "The FoliGrid parser ID that defines the target extraction schema.",
-      },
+      parserField(true, "Select the FoliGrid parser to use for extraction."),
       {
         key: "fileUrl",
         label: "File URL",
