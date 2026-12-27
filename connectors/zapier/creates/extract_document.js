@@ -16,6 +16,10 @@ const extractionErrorMessages = new Map([
 
 async function extractDocument(z, bundle) {
   const { parserId, fileUrl, filename, externalId, sync } = bundle.inputData;
+  const normalizedParserId = typeof parserId === "string" ? parserId.trim() : "";
+  if (!/^[a-zA-Z0-9_-]{3,128}$/.test(normalizedParserId)) {
+    throw new z.errors.Error("Enter a valid FoliGrid parser ID.", "INVALID_PARSER_ID", 400);
+  }
   const syncValue = typeof sync === "string" ? sync.trim().toLowerCase() : sync;
   const params = [true, false, "true", "false"].includes(syncValue) ? { sync: String(syncValue) } : {};
   const payload = JSON.stringify({
@@ -27,7 +31,7 @@ async function extractDocument(z, bundle) {
   // Zapier omits the pre-signed URL and document contents from HTTP logs for streams.
   const response = await z.request({
     method: "POST",
-    url: `${API_ORIGIN}/v1/parsers/${encodeURIComponent(parserId)}/extract`,
+    url: `${API_ORIGIN}/v1/parsers/${encodeURIComponent(normalizedParserId)}/extract`,
     params,
     headers: { "Content-Type": "application/json" },
     body: Readable.from([payload]),

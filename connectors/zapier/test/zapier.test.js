@@ -232,3 +232,107 @@ test("find_document queries /v1/documents with invoice_number", async () => {
   assert.equal(capturedReq.params.invoice_number, "INV-2026-0412");
   assert.equal(capturedReq.params.status, "ready");
 });
+
+test("extract_document rejects malformed parserId before issuing HTTP requests", async () => {
+  let called = false;
+  const z = createMockZ(async () => {
+    called = true;
+    return { status: 200, json: async () => ({}) };
+  });
+  for (const badId of ["../documents", "a/b", "..", "", "   ", 123]) {
+    await assert.rejects(
+      app.creates.extract_document.operation.perform(z, {
+        inputData: { parserId: badId, fileUrl: "https://example.com/inv.pdf" },
+        authData: {},
+      }),
+      (err) => err.name === "INVALID_PARSER_ID" && err.status === 400
+    );
+  }
+  assert.equal(called, false);
+});
+
+test("rest_hook validates parserId/hookId and treats 404/empty unsubscribe as idempotent", async () => {
+  const trigger = app.triggers.new_verified_document;
+  let calls = 0;
+  let capturedBody = null;
+  const z = createMockZ(async (req) => {
+    calls += 1;
+    if (req.method === "POST") {
+      capturedBody = await json(req.body);
+      return { status: 201, json: async () => ({ hookId: "hk_valid", active: true }) };
+    }
+    if (req.url.endsWith("/hk_gone")) {
+      return { status: 404, text: async () => "" };
+    }
+    if (req.url.endsWith("/hk_forbidden")) {
+      return {
+        status: 403,
+        throwForStatus() {
+          throw new Error("HTTP 403");
+        },
+      };
+    }
+    return { status: 204 };
+  });
+
+  await trigger.operation.performSubscribe(z, {
+    targetUrl: "https://hooks.zapier.com/hooks/catch/1/abc",
+    inputData: { parserId: "   " },
+    authData: {},
+  });
+  assert.equal(capturedBody.parserId, null);
+
+  const callsBeforeInvalid = calls;
+  await assert.rejects(
+    trigger.operation.performSubscribe(z, {
+      targetUrl: "https://hooks.zapier.com/hooks/catch/1/abc",
+      inputData: { parserId: "../parsers" },
+      authData: {},
+    }),
+    (err) => err.name === "INVALID_PARSER_ID" && err.status === 400
+  );
+  await assert.rejects(
+    trigger.operation.performUnsubscribe(z, { subscribeData: { hookId: "../hooks/other" }, authData: {} }),
+    (err) => err.name === "INVALID_HOOK_ID" && err.status === 400
+  );
+  assert.equal(calls, callsBeforeInvalid);
+
+  assert.deepEqual(await trigger.operation.performUnsubscribe(z, { subscribeData: {}, authData: {} }), {});
+  assert.deepEqual(await trigger.operation.performUnsubscribe(z, { subscribeData: { hookId: "   " }, authData: {} }), {});
+  assert.deepEqual(await trigger.operation.performUnsubscribe(z, { subscribeData: { hookId: "hk_gone" }, authData: {} }), {});
+  await assert.rejects(
+    trigger.operation.performUnsubscribe(z, { subscribeData: { hookId: "hk_forbidden" }, authData: {} }),
+    /403/
+  );
+});
+
+test("find_document and trigger performList trim valid parserId and reject invalid values before HTTP", async () => {
+  const seenParams = [];
+  const z = createMockZ(async (req) => {
+    seenParams.push(req.params);
+    return { status: 200, json: async () => ({ documents: [] }) };
+  });
+
+  await app.searches.find_document.operation.perform(z, { inputData: { parserId: "  prs_ok_1  " } });
+  await app.triggers.new_verified_document.operation.performList(z, { inputData: { parserId: "  prs_ok_2  " } });
+  await app.triggers.document_needs_review.operation.performList(z, { inputData: { parserId: "  prs_ok_3  " } });
+  await app.searches.find_document.operation.perform(z, { inputData: { parserId: "   " } });
+  assert.deepEqual(seenParams.map((p) => p.parserId), ["prs_ok_1", "prs_ok_2", "prs_ok_3", undefined]);
+
+  const countAfterValid = seenParams.length;
+  for (const bad of ["../admin", 123]) {
+    await assert.rejects(
+      app.searches.find_document.operation.perform(z, { inputData: { parserId: bad } }),
+      (err) => err.name === "INVALID_PARSER_ID" && err.status === 400
+    );
+    await assert.rejects(
+      app.triggers.new_verified_document.operation.performList(z, { inputData: { parserId: bad } }),
+      (err) => err.name === "INVALID_PARSER_ID" && err.status === 400
+    );
+    await assert.rejects(
+      app.triggers.document_needs_review.operation.performList(z, { inputData: { parserId: bad } }),
+      (err) => err.name === "INVALID_PARSER_ID" && err.status === 400
+    );
+  }
+  assert.equal(seenParams.length, countAfterValid);
+});

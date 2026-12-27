@@ -2,6 +2,10 @@
 
 Use the FoliGrid node to extract structured data from a PDF or image and retrieve the resulting document in n8n. This preview is distributed as a local package.
 
+## Try a workflow with built-in nodes
+
+[Import the sample invoice workflow](templates/) to see how a matching total and a $12 discrepancy take different routes. It runs with standard n8n nodes, a test parser, and an HTTP Header Auth credential. Live runs can consume FoliGrid credits. For a demo without an API key, run the [offline example](../../examples/).
+
 ## Install the local package
 
 Build the tarball from this directory.

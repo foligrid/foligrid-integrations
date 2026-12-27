@@ -1,5 +1,5 @@
 const { API_ORIGIN } = require("../authentication");
-const { listDocuments } = require("../documents");
+const { listDocuments, normalizeOptionalParserId } = require("../documents");
 const parserField = require("../parser_field");
 
 async function findDocument(z, bundle) {
@@ -30,8 +30,9 @@ async function findDocument(z, bundle) {
   if (invoice_number) {
     params.invoice_number = invoice_number;
   }
-  if (parserId) {
-    params.parserId = parserId;
+  const validParserId = normalizeOptionalParserId(z, parserId);
+  if (validParserId) {
+    params.parserId = validParserId;
   }
   if (status) {
     params.status = status;

@@ -490,3 +490,36 @@ test("Zapier Core rejects redirects before sending requests to another origin", 
   api.done();
   assert.equal(redirect.isDone(), false);
 });
+
+test("Zapier Core rejects malformed parserId/hookId and ignores 404 on unsubscribe", async () => {
+  const trigger = app.triggers.new_verified_document.operation;
+  await assert.rejects(appTester(app.creates.extract_document.operation.perform, {
+    authData,
+    inputData: { parserId: "../documents", fileUrl: "https://example.com/inv.pdf" },
+  }), /valid FoliGrid parser ID/);
+  await assert.rejects(appTester(trigger.performSubscribe, {
+    authData,
+    targetUrl: "https://hooks.zapier.com/hooks/catch/1/abc",
+    inputData: { parserId: "bad/id" },
+  }), /valid FoliGrid parser ID/);
+  await assert.rejects(appTester(trigger.performUnsubscribe, {
+    authData,
+    subscribeData: { hookId: ".." },
+  }), /valid FoliGrid webhook subscription ID/);
+
+  const api = nock(API_ORIGIN)
+    .delete("/v1/hooks/hk_missing_hook")
+    .reply(404, { error: "not found", code: "NOT_FOUND" })
+    .delete("/v1/hooks/hk_server_error")
+    .reply(500, { error: "internal error", code: "INTERNAL_ERROR" });
+
+  assert.deepEqual(await appTester(trigger.performUnsubscribe, {
+    authData,
+    subscribeData: { hookId: "hk_missing_hook" },
+  }), {});
+  await assert.rejects(appTester(trigger.performUnsubscribe, {
+    authData,
+    subscribeData: { hookId: "hk_server_error" },
+  }), /500/);
+  api.done();
+});

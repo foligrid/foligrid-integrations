@@ -1,11 +1,12 @@
-const { listDocuments } = require("../documents");
+const { listDocuments, normalizeOptionalParserId } = require("../documents");
 const parserField = require("../parser_field");
 const restHook = require("./rest_hook");
 
 async function listNeedsReviewDocuments(z, bundle) {
   const params = { status: "needs_review", limit: 25 };
-  if (bundle.inputData && bundle.inputData.parserId) {
-    params.parserId = bundle.inputData.parserId;
+  const parserId = normalizeOptionalParserId(z, bundle.inputData?.parserId);
+  if (parserId) {
+    params.parserId = parserId;
   }
   return listDocuments(z, params);
 }

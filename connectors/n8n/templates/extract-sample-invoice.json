@@ -1,0 +1,641 @@
+{
+  "name": "Extract and Verify a Sample Invoice with FoliGrid",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "f8bce73a-aea8-42bc-9b27-b64ea0e07eb5",
+      "name": "Run the Sample"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"parserId\": \"\",\n  \"samplePdfUrl\": \"https://foligrid.com/samples/invoice-balanced.pdf\",\n  \"sampleFilename\": \"invoice-balanced.pdf\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "id": "b7dd2fd1-0832-491d-9b94-dbafb8c93343",
+      "name": "Invoice Settings",
+      "notes": "Set parserId to your active FoliGrid AP Supplier Invoice parser ID. The public balanced sample is selected by default."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "850725c9-bebd-49d4-b96c-f2b573f64256",
+              "leftValue": "={{ typeof $json.parserId === 'string' && $json.parserId === $json.parserId.trim() && /^prs_[A-Za-z0-9_-]+$/.test($json.parserId) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ],
+      "id": "e950727d-47c9-4c89-a47b-ad6a10a245c0",
+      "name": "Is the Parser ID Set?"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        660,
+        200
+      ],
+      "id": "9eafd41e-e2b1-4d6c-9a30-1410a87e4433",
+      "name": "Configure the Invoice Parser ID",
+      "notes": "Enter the ID of an active AP Supplier Invoice parser in Invoice Settings."
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "autodetect"
+            }
+          },
+          "timeout": 60000
+        },
+        "method": "POST",
+        "url": "={{ 'https://api.foligrid.com/v1/parsers/' + encodeURIComponent($json.parserId) + '/extract' }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "sync",
+              "value": "false"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ fileUrl: $json.samplePdfUrl, filename: $json.sampleFilename }) }}"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "id": "83c00e4b-eb26-42a2-bd58-3afd10df9b73",
+      "name": "Submit Sample Invoice",
+      "notes": "Select an HTTP Header Auth credential with Authorization as the header name and a FoliGrid Bearer key as its value."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a11ebe55-06e8-4698-a233-993c0768ac75",
+              "leftValue": "={{ $json.statusCode === 202 && ['queued', 'processing'].includes($json.body?.status) && typeof $json.body?.documentId === 'string' && $json.body.documentId === $json.body.documentId.trim() && /^doc_[A-Za-z0-9_-]+$/.test($json.body.documentId) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        0
+      ],
+      "id": "395589a9-77b9-4c92-af00-a8429da069d8",
+      "name": "Was the Invoice Queued?"
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 5,
+        "unit": "seconds"
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        -240
+      ],
+      "id": "43c37f5a-0825-4174-9c4b-4ff4fc76a44f",
+      "name": "Wait Five Seconds"
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "autodetect"
+            }
+          },
+          "timeout": 60000
+        },
+        "url": "={{ 'https://api.foligrid.com/v1/documents/' + encodeURIComponent($('Submit Sample Invoice').first().json.body.documentId) }}"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        -240
+      ],
+      "id": "af9c98c6-6f3c-48f5-8ffc-8f6b8269caf8",
+      "name": "Get Document",
+      "notes": "Select the same HTTP Header Auth credential. The workflow queries the queued document by ID on the FoliGrid API."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d319ba10-eef3-47f6-ab73-34e47a0c7872",
+              "leftValue": "={{ $json.statusCode === 200 && $json.body?.id === $('Submit Sample Invoice').first().json.body.documentId && ['queued', 'processing'].includes($json.body.status) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        -240
+      ],
+      "id": "71d601a0-9c82-469b-9252-acc8b4685fec",
+      "name": "Is the Document Still Processing?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9bfb0dd2-bfe9-47c1-bb0e-a2cd33e225e1",
+              "leftValue": "={{ $runIndex < 5 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        -400
+      ],
+      "id": "e90e1431-4ce4-4636-93bc-12723efafd50",
+      "name": "Are Polls Remaining?",
+      "notes": "This condition executes once per pending poll. The first run index is zero. The sixth pending response ends the loop."
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1980,
+        -400
+      ],
+      "id": "8e6637e6-7211-4836-8fb4-421fd4489f7b",
+      "name": "Polling Limit Reached",
+      "notes": "The extraction may continue in FoliGrid. Open the document in FoliGrid using the returned ID before submitting again."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "bcb86ef4-30ae-4cb1-84e6-1a5e73b54f47",
+              "leftValue": "={{ ($json.statusCode === 200 || ($json.statusCode === 422 && $('Submit Sample Invoice').first().json.statusCode === 422 && $json.body?.status === 'failed_preflight'))\n  && typeof $json.body?.id === 'string'\n  && $json.body.id === $json.body.id.trim()\n  && /^doc_[A-Za-z0-9_-]+$/.test($json.body.id)\n  && $json.body.parserId === $('Invoice Settings').first().json.parserId\n  && ($('Submit Sample Invoice').first().json.statusCode !== 202 || $json.body.id === $('Submit Sample Invoice').first().json.body.documentId) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        0
+      ],
+      "id": "cdf1aed7-c13e-4ddc-9465-4c43085ec87e",
+      "name": "Is This the Expected Document?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ce076f92-81c4-476a-b57f-6f0e823fb1f7",
+              "leftValue": "={{ $json.statusCode === 200\n  && $json.body.status === 'ready'\n  && $json.body.validation?.mathStatus === 'verified'\n  && $json.body.validation.mathPassed === true\n  && Array.isArray($json.body.validation.flags)\n  && $json.body.validation.flags.length === 0\n  && !$json.body.duplicateOfDocId\n  && $json.body.deletionPending !== true\n  && typeof $json.body.extractedSummary?.invoice_number === 'string'\n  && $json.body.extractedSummary.invoice_number.trim().length > 0\n  && typeof $json.body.extractedSummary.vendor_name === 'string'\n  && $json.body.extractedSummary.vendor_name.trim().length > 0\n  && typeof $json.body.extractedSummary.invoice_date === 'string'\n  && $json.body.extractedSummary.invoice_date.trim().length > 0\n  && typeof $json.body.extractedSummary.currency === 'string'\n  && /^[A-Z]{3}$/.test($json.body.extractedSummary.currency)\n  && Number.isFinite($json.body.extractedSummary.grand_total)\n  && Array.isArray($json.body.extractedSummary.line_items)\n  && $json.body.extractedSummary.line_items.length > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        0
+      ],
+      "id": "273ae608-927d-4b10-99b7-b6ace5944bc3",
+      "name": "Did the Invoice Pass Verification?",
+      "notes": "Use the explicit FoliGrid math result and validation flags. The invoice must also contain the main fields from the AP Supplier Invoice preset."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "dfe3cdd3-1916-4da2-9cd8-5899d11ecb46",
+              "leftValue": "={{ ['ready', 'needs_review', 'rejected_duplicate', 'failed_preflight'].includes($json.body.status) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2200,
+        160
+      ],
+      "id": "9cad0dfa-b179-4b34-972d-0cc8bdd66d7c",
+      "name": "Does the Document Need Review?"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2420,
+        0
+      ],
+      "id": "0577e3a8-176f-4165-9396-255faf0dc8e8",
+      "name": "Verified Invoice",
+      "notes": "Inspect body.extractedSummary for the invoice fields and line items."
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2420,
+        160
+      ],
+      "id": "633f7599-1832-4820-b064-e7840f0bc0fb",
+      "name": "Needs Manual Review",
+      "notes": "Inspect body.validation and body.status. Open body.id in FoliGrid for review."
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2420,
+        340
+      ],
+      "id": "a19ec5be-ecfe-4aa0-93ff-4580a491918b",
+      "name": "Extraction or API Error",
+      "notes": "Inspect statusCode and body before retrying. A retry of the entire workflow submits a new document."
+    },
+    {
+      "parameters": {
+        "width": 820,
+        "height": 250,
+        "color": 4,
+        "content": "## Extract a sample invoice with FoliGrid\n1. Use an active **AP Supplier Invoice** parser with math validation enabled and outbound automations disabled. Enter its ID in **Invoice Settings**.\n2. Create an **HTTP Header Auth** credential with **Name** `Authorization` and **Value** `Bearer YOUR_FOLIGRID_API_KEY`. Give the key `extract` and `documents:read` scopes. Select it in **Submit Sample Invoice** and **Get Document**.\n3. Click **Execute workflow**. Running against the FoliGrid API can use workspace credits."
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -30,
+        -430
+      ],
+      "id": "0c42f80d-30cc-418b-a2c8-30bf14f131e3",
+      "name": "Sample Quick Start"
+    },
+    {
+      "parameters": {
+        "width": 1000,
+        "height": 220,
+        "color": 5,
+        "content": "## Read the result\nThe first document lookup happens after five seconds. After six pending lookups, open the document in FoliGrid using the returned ID.\n**Verified Invoice** shows the invoice fields and line items. The balanced sample is INV-0418 for USD 277.00.\n**Needs Manual Review** includes discrepancies, duplicate invoices, and invoices with insufficient or unavailable verification data. Inspect the validation flags before continuing.\nThe final nodes display results in n8n."
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        370
+      ],
+      "id": "b4335c01-6e1b-4e6a-b984-8510bc48a742",
+      "name": "Polling and Results"
+    }
+  ],
+  "connections": {
+    "Run the Sample": {
+      "main": [
+        [
+          {
+            "node": "Invoice Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invoice Settings": {
+      "main": [
+        [
+          {
+            "node": "Is the Parser ID Set?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is the Parser ID Set?": {
+      "main": [
+        [
+          {
+            "node": "Submit Sample Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Configure the Invoice Parser ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submit Sample Invoice": {
+      "main": [
+        [
+          {
+            "node": "Was the Invoice Queued?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Was the Invoice Queued?": {
+      "main": [
+        [
+          {
+            "node": "Wait Five Seconds",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is This the Expected Document?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Five Seconds": {
+      "main": [
+        [
+          {
+            "node": "Get Document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Document": {
+      "main": [
+        [
+          {
+            "node": "Is the Document Still Processing?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is the Document Still Processing?": {
+      "main": [
+        [
+          {
+            "node": "Are Polls Remaining?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is This the Expected Document?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Are Polls Remaining?": {
+      "main": [
+        [
+          {
+            "node": "Wait Five Seconds",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Polling Limit Reached",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is This the Expected Document?": {
+      "main": [
+        [
+          {
+            "node": "Did the Invoice Pass Verification?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extraction or API Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Did the Invoice Pass Verification?": {
+      "main": [
+        [
+          {
+            "node": "Verified Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Does the Document Need Review?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Does the Document Need Review?": {
+      "main": [
+        [
+          {
+            "node": "Needs Manual Review",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extraction or API Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
