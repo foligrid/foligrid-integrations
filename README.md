@@ -8,7 +8,7 @@ FoliGrid extracts structured data from invoices, purchase orders, receipts, and 
 
 Choose a way to try the review step.
 
-- **Postman, with saved responses.** [Open the collection](examples/automation/FoliGrid.postman_collection.json) and compare the two documents without making a request. The [setup guide](examples/automation/) includes three cURL examples for Pabbly Connect and sample webhook bodies.
+- **Postman, with saved responses.** [Compare the two invoices in Postman](https://www.postman.com/telecoms-engineer-1135055-380642/foligrid-invoice-extraction-api/overview) without a key or credits. The [setup guide](examples/automation/) includes the downloadable collection, live credit rules, three cURL examples for Pabbly Connect and sample webhook bodies.
 - **Make, with sample data.** [Import the blueprint](connectors/make/templates/) and run it once. Only the flagged invoice reaches the summary. No FoliGrid key is required. Make credits apply.
 - **n8n, with a test parser.** [Import the workflow](connectors/n8n/templates/) and add a FoliGrid API key. Runs use standard nodes and can consume FoliGrid credits.
 - **Node.js, offline.** Run the command below to see both results without an account or network access.

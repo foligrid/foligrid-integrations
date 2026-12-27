@@ -4,7 +4,7 @@ Use the same workflow for a balanced invoice and one with a $12 discrepancy. The
 
 [Try the invoice samples in your browser](https://foligrid.com/tools/invoice-pdf-to-excel?utm_source=github&utm_medium=referral&utm_campaign=invoice_checks&utm_content=sample_pack)
 
-Building an integration? [Inspect the saved Postman responses](automation/FoliGrid.postman_collection.json) or [copy the three cURL actions and webhook examples](automation/). You can compare both invoices without sending a request.
+Building an integration? [Inspect both saved responses in Postman](https://www.postman.com/telecoms-engineer-1135055-380642/foligrid-invoice-extraction-api/overview) without a key or credits. You can also [download the collection](automation/FoliGrid.postman_collection.json) or [copy the three cURL actions and webhook examples](automation/).
 
 ## 1. Run the offline demo
 
