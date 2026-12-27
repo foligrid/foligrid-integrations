@@ -1,0 +1,90 @@
+{
+  "name": "Review invoice discrepancies with FoliGrid sample data",
+  "flow": [
+    {
+      "id": 1,
+      "module": "json:ParseJSON",
+      "version": 1,
+      "parameters": {
+        "type": ""
+      },
+      "mapper": {
+        "json": "[\n  {\n    \"id\": \"doc_demo_balanced\",\n    \"status\": \"ready\",\n    \"validation\": {\n      \"mathPassed\": true,\n      \"mathStatus\": \"verified\",\n      \"mathDiff\": 0,\n      \"minConfidence\": 0.99,\n      \"flags\": []\n    },\n    \"extractedSummary\": {\n      \"invoice_number\": \"INV-0418\",\n      \"currency\": \"USD\",\n      \"grand_total\": 277\n    }\n  },\n  {\n    \"id\": \"doc_demo_discrepancy\",\n    \"status\": \"needs_review\",\n    \"validation\": {\n      \"mathPassed\": false,\n      \"mathStatus\": \"failed\",\n      \"mathDiff\": 12,\n      \"minConfidence\": 0.99,\n      \"flags\": [\n        \"MATH_MISMATCH\"\n      ]\n    },\n    \"extractedSummary\": {\n      \"invoice_number\": \"INV-0419\",\n      \"currency\": \"USD\",\n      \"grand_total\": 289\n    }\n  }\n]"
+      },
+      "metadata": {
+        "designer": {
+          "x": 0,
+          "y": 0,
+          "name": "Read FoliGrid invoice results"
+        },
+        "parameters": [
+          {
+            "name": "type",
+            "type": "udt",
+            "label": "Data structure"
+          }
+        ],
+        "expect": [
+          {
+            "name": "json",
+            "type": "text",
+            "label": "JSON string",
+            "required": true
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "module": "util:ComposeTransformer",
+      "version": 1,
+      "parameters": {},
+      "filter": {
+        "name": "Needs review",
+        "conditions": [
+          [
+            {
+              "a": "{{1.status}}",
+              "o": "text:equal",
+              "b": "needs_review"
+            }
+          ]
+        ]
+      },
+      "mapper": {
+        "value": "Review invoice {{1.extractedSummary.invoice_number}}\nPrinted total: {{1.extractedSummary.currency}} {{1.extractedSummary.grand_total}}\nMath check: {{1.validation.mathStatus}}\nDifference: {{1.extractedSummary.currency}} {{1.validation.mathDiff}}\nDocument: {{1.id}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 300,
+          "y": 0,
+          "name": "Summarize the invoice for review"
+        },
+        "expect": [
+          {
+            "name": "value",
+            "type": "text",
+            "label": "Text"
+          }
+        ]
+      }
+    }
+  ],
+  "metadata": {
+    "instant": false,
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 1,
+      "autoCommit": true,
+      "sequential": false,
+      "confidential": false,
+      "dataloss": false,
+      "dlq": false,
+      "freshVariables": false
+    },
+    "designer": {
+      "orphans": []
+    }
+  }
+}

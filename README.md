@@ -1,12 +1,16 @@
 # FoliGrid Integrations
 
-FoliGrid extracts structured data from invoices, purchase orders, receipts, and bills of lading. This repository contains the API contract, an offline invoice extraction example, and connector source for Zapier, Make, n8n, and Pipedream Connect.
+FoliGrid extracts structured data from invoices, purchase orders, receipts, and bills of lading. This repository contains the API contract, an offline invoice extraction example, and connector source for Zapier, Make, n8n, Pipedream Connect, and Microsoft Power Automate.
 
 ## Try an invoice check
 
 [Compare two sample invoices without an account](https://foligrid.com/tools/invoice-pdf-to-excel). Both have the same three line items. After tax, shipping and discount, they add up to **$277**. The second PDF shows **$289**. Inspect the **$12** discrepancy, then copy the rows or download a CSV.
 
-To see how your automation can handle both results, try the [n8n workflow](connectors/n8n/templates/) with a test parser or run the offline example below. The workflow uses built-in n8n nodes and a FoliGrid API key. Live submissions create documents and can use credits.
+Choose a way to try the review step.
+
+- **Make, with sample data.** [Import the blueprint](connectors/make/templates/) and run it once. Only the flagged invoice reaches the summary. No FoliGrid key is required. Make credits apply.
+- **n8n, with a test parser.** [Import the workflow](connectors/n8n/templates/) and add a FoliGrid API key. Runs use standard nodes and can consume FoliGrid credits.
+- **Node.js, offline.** Run the command below to see both results without an account or network access.
 
 ## Run the offline example
 
@@ -40,10 +44,12 @@ Keep API keys in the platform’s credential store. Use synthetic documents for 
 | Platform | Source and capabilities |
 | --- | --- |
 | [Zapier](connectors/zapier/) | CLI project with Extract Document, Find Document, and instant triggers for ready and review events. |
+| [Make blueprint](connectors/make/templates/) | A JSON filter and review summary using built-in Make modules and two sample invoices. |
 | [Make](connectors/make/) | Custom app manifests for extraction, document retrieval and search, a general API call, and two instant triggers. |
 | [n8n workflow](connectors/n8n/templates/) | Import the [sample JSON](connectors/n8n/templates/extract-sample-invoice.json) to separate verified invoices from those that need review. No community package is required. |
 | [n8n node](connectors/n8n/) | Local package for URL-based extraction and document retrieval on a self-hosted instance. |
 | [Pipedream Connect](connectors/pipedream/) | Extract Document and Get Document by ID. Returns routing details by default and optional invoice or purchase order fields on lookup. Private publishing requires Pipedream custom tools. |
+| [Microsoft Power Automate](connectors/power-automate/) | Custom connector definition for listing active parsers, extracting documents and retrieving data by ID. Validated as Swagger 2.0. Tenant testing and Microsoft certification are pending. |
 
 See the [integration guides](https://foligrid.com/connect) for product workflows. Contact [FoliGrid Support](mailto:support@foligrid.com) for help.
 

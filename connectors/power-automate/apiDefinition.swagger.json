@@ -1,0 +1,284 @@
+{
+  "swagger": "2.0",
+  "info": {
+    "title": "FoliGrid",
+    "description": "Extract structured data from invoices, purchase orders, and other documents, then check the result and its validation status.",
+    "version": "1.0",
+    "contact": {
+      "name": "FoliGrid Support",
+      "url": "https://foligrid.com/docs/api",
+      "email": "support@foligrid.com"
+    }
+  },
+  "host": "api.foligrid.com",
+  "basePath": "/v1",
+  "schemes": ["https"],
+  "produces": ["application/json"],
+  "securityDefinitions": {
+    "BearerApiKey": {
+      "type": "apiKey",
+      "name": "Authorization",
+      "in": "header",
+      "description": "Enter Bearer followed by a space and your FoliGrid API key."
+    }
+  },
+  "security": [{ "BearerApiKey": [] }],
+  "paths": {
+    "/parsers": {
+      "get": {
+        "operationId": "ListActiveParsers",
+        "summary": "List Active Parsers",
+        "description": "List the active parsers available to your FoliGrid organization.",
+        "x-ms-visibility": "important",
+        "responses": {
+          "200": {
+            "description": "Active parsers. The list can be empty.",
+            "schema": { "$ref": "#/definitions/ActiveParserList" }
+          },
+          "401": { "description": "The connection credential is missing or invalid." },
+          "403": { "description": "The API key needs permission to read parsers." },
+          "429": { "description": "The API rate limit was reached." },
+          "default": { "description": "The API could not list parsers." }
+        }
+      }
+    },
+    "/parsers/{id}/extract": {
+      "post": {
+        "operationId": "ExtractDocument",
+        "summary": "Extract Document From URL",
+        "description": "Submit a document using a public HTTPS URL. Save the returned document ID and use Get Document for validation and extracted data. Set the action retry policy to None.",
+        "x-ms-visibility": "important",
+        "consumes": ["application/json"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{3,128}$",
+            "description": "Select an active parser or enter its ID.",
+            "x-ms-summary": "Parser",
+            "x-ms-visibility": "important",
+            "x-ms-dynamic-values": {
+              "operationId": "ListActiveParsers",
+              "parameters": {},
+              "value-collection": "parsers",
+              "value-path": "id",
+              "value-title": "name"
+            }
+          },
+          {
+            "name": "document",
+            "in": "body",
+            "required": true,
+            "description": "The document source and optional reference.",
+            "schema": { "$ref": "#/definitions/ExtractFromUrlRequest" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Extraction completed inline. Read the document ID from id and fetch the full document with Get Document.",
+            "schema": { "$ref": "#/definitions/ExtractionResult" }
+          },
+          "202": {
+            "description": "Extraction was queued. Save documentId and use Get Document with that ID. The raw response can also include pollUrl, which the connector does not use."
+          },
+          "400": { "description": "The request or source URL was invalid, or the source could not be downloaded." },
+          "401": { "description": "The connection credential is missing or invalid." },
+          "402": { "description": "The organization does not have enough extraction credits." },
+          "403": { "description": "The API key or plan does not allow extraction." },
+          "404": { "description": "The parser was not found." },
+          "422": {
+            "description": "FoliGrid rejected the file. An early rejection returns code and error. A preflight failure after creation returns id, status failed_preflight, and creditsCharged. Inspect the failed action output."
+          },
+          "429": { "description": "The API rate limit was reached. The flow should not retry this action automatically." },
+          "503": {
+            "description": "Extraction could not be confirmed. QUEUE_STATUS_UNKNOWN includes details.documentId. Look up that ID and reconcile the submission before any manual resubmission."
+          },
+          "default": { "description": "The API could not confirm extraction. Reconcile before resubmitting." }
+        }
+      }
+    },
+    "/documents/{id}": {
+      "get": {
+        "operationId": "GetDocument",
+        "summary": "Get Document",
+        "description": "Retrieve a document by ID with its status, validation flags, extracted headers, and line items.",
+        "x-ms-visibility": "important",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{3,128}$",
+            "description": "The FoliGrid ID returned by the extraction action.",
+            "x-ms-summary": "Document ID",
+            "x-ms-visibility": "important"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The document and any available extraction data.",
+            "schema": { "$ref": "#/definitions/DocumentDetail" }
+          },
+          "401": { "description": "The connection credential is missing or invalid." },
+          "403": { "description": "The API key needs permission to read documents." },
+          "404": { "description": "The document was not found." },
+          "429": { "description": "The API rate limit was reached." },
+          "default": { "description": "The API could not retrieve the document." }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "ActiveParserList": {
+      "type": "object",
+      "required": ["parsers"],
+      "properties": {
+        "parsers": {
+          "type": "array",
+          "x-ms-summary": "Active Parsers",
+          "items": { "$ref": "#/definitions/ActiveParser" }
+        }
+      }
+    },
+    "ActiveParser": {
+      "type": "object",
+      "required": ["id", "name", "mode", "status"],
+      "properties": {
+        "id": { "type": "string", "x-ms-summary": "Parser ID" },
+        "name": { "type": "string", "x-ms-summary": "Parser Name" },
+        "mode": { "type": "string", "enum": ["ap_invoice", "ap_po", "custom"], "x-ms-summary": "Parser Type" },
+        "status": { "type": "string", "enum": ["active"], "x-ms-summary": "Parser Status" }
+      }
+    },
+    "ExtractFromUrlRequest": {
+      "type": "object",
+      "required": ["fileUrl"],
+      "properties": {
+        "fileUrl": {
+          "type": "string",
+          "pattern": "^[Hh][Tt][Tt][Pp][Ss]://[^/@?#\\s\\\\]+(?:[/?][^#\\s\\\\]*)?$",
+          "description": "A publicly reachable HTTPS URL to a supported PDF or image. Use a direct download link without a fragment or embedded credentials.",
+          "x-ms-summary": "File URL",
+          "x-ms-visibility": "important"
+        },
+        "filename": {
+          "type": "string",
+          "description": "The source file name, including its extension. FoliGrid uses document.pdf when omitted.",
+          "x-ms-summary": "File Name",
+          "x-ms-visibility": "advanced"
+        },
+        "externalId": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "A stable source reference up to 512 UTF-8 bytes. FoliGrid stores this value for correlation and can create a new document if you submit it again.",
+          "x-ms-summary": "External Reference",
+          "x-ms-visibility": "advanced"
+        }
+      }
+    },
+    "ExtractionResult": {
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The FoliGrid document ID when the extraction completes inline and returns HTTP 200.",
+          "x-ms-summary": "Inline Document ID"
+        },
+        "documentId": {
+          "type": "string",
+          "description": "The FoliGrid document ID when the extraction is queued and returns HTTP 202.",
+          "x-ms-summary": "Queued Document ID"
+        },
+        "status": { "type": "string", "x-ms-summary": "Document Status" }
+      }
+    },
+    "DocumentDetail": {
+      "type": "object",
+      "required": ["id", "parserId", "status", "creditsCharged", "validation"],
+      "properties": {
+        "id": { "type": "string", "x-ms-summary": "Document ID" },
+        "parserId": { "type": "string", "x-ms-summary": "Parser ID" },
+        "externalId": { "type": "string", "x-ms-summary": "External Reference" },
+        "status": {
+          "type": "string",
+          "enum": ["queued", "processing", "ready", "needs_review", "rejected_duplicate", "failed_preflight", "failed"],
+          "x-ms-summary": "Document Status"
+        },
+        "errorCode": { "type": "string", "x-nullable": true, "x-ms-summary": "Document Error Code" },
+        "creditsCharged": { "type": "integer", "format": "int64", "x-ms-summary": "Credits Charged" },
+        "deletionPending": { "type": "boolean", "x-ms-summary": "Deletion Pending" },
+        "archivedAt": { "type": "string", "format": "date-time", "x-ms-summary": "Archived At" },
+        "validation": { "$ref": "#/definitions/DocumentValidation" },
+        "extractedSummary": { "$ref": "#/definitions/ExtractedSummary" }
+      }
+    },
+    "DocumentValidation": {
+      "type": "object",
+      "x-ms-summary": "Validation",
+      "required": ["flags"],
+      "properties": {
+        "mathStatus": {
+          "type": "string",
+          "enum": ["verified", "failed", "insufficient_data", "not_applicable"],
+          "description": "Only verified confirms that the available amounts reconcile.",
+          "x-ms-summary": "Math Status"
+        },
+        "mathDiff": { "type": "number", "format": "double", "x-ms-summary": "Math Difference" },
+        "flags": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Review signals such as MATH_MISMATCH, MATH_INSUFFICIENT_DATA, DUPLICATE_CANDIDATE, and PRICE_ANOMALY.",
+          "x-ms-summary": "Validation Flags"
+        }
+      }
+    },
+    "ExtractedSummary": {
+      "type": "object",
+      "x-nullable": true,
+      "x-ms-summary": "Extracted Data",
+      "description": "Common accounts payable fields. The parser and the source document determine which fields are present.",
+      "properties": {
+        "vendor_name": { "type": "string", "x-nullable": true, "x-ms-summary": "Vendor Name" },
+        "vendor_tax_id": { "type": "string", "x-nullable": true, "x-ms-summary": "Vendor Tax ID" },
+        "buyer_name": { "type": "string", "x-nullable": true, "x-ms-summary": "Buyer Name" },
+        "invoice_number": { "type": "string", "x-nullable": true, "x-ms-summary": "Invoice Number" },
+        "po_number": { "type": "string", "x-nullable": true, "x-ms-summary": "Purchase Order Number" },
+        "invoice_date": { "type": "string", "x-nullable": true, "x-ms-summary": "Invoice Date" },
+        "due_date": { "type": "string", "x-nullable": true, "x-ms-summary": "Due Date" },
+        "po_date": { "type": "string", "x-nullable": true, "x-ms-summary": "Purchase Order Date" },
+        "expected_delivery_date": { "type": "string", "x-nullable": true, "x-ms-summary": "Expected Delivery Date" },
+        "currency": { "type": "string", "x-nullable": true, "x-ms-summary": "Currency" },
+        "subtotal": { "type": "number", "format": "double", "x-nullable": true, "x-ms-summary": "Subtotal" },
+        "tax_amount": { "type": "number", "format": "double", "x-nullable": true, "x-ms-summary": "Tax Amount" },
+        "shipping": { "type": "number", "format": "double", "x-nullable": true, "x-ms-summary": "Shipping" },
+        "discount": { "type": "number", "format": "double", "x-nullable": true, "x-ms-summary": "Discount" },
+        "tax_treatment": { "type": "string", "x-nullable": true, "x-ms-summary": "Tax Treatment" },
+        "withholding": { "type": "number", "format": "double", "x-nullable": true, "x-ms-summary": "Withholding" },
+        "tip": { "type": "number", "format": "double", "x-nullable": true, "x-ms-summary": "Tip" },
+        "grand_total": { "type": "number", "format": "double", "x-nullable": true, "x-ms-summary": "Grand Total" },
+        "line_items": {
+          "type": "array",
+          "x-nullable": true,
+          "x-ms-summary": "Line Items",
+          "items": { "$ref": "#/definitions/LineItem" }
+        }
+      }
+    },
+    "LineItem": {
+      "type": "object",
+      "properties": {
+        "sku": { "type": "string", "x-nullable": true, "x-ms-summary": "SKU" },
+        "description": { "type": "string", "x-nullable": true, "x-ms-summary": "Item Description" },
+        "qty": { "type": "number", "format": "double", "x-nullable": true, "x-ms-summary": "Quantity" },
+        "unit_price": { "type": "number", "format": "double", "x-nullable": true, "x-ms-summary": "Unit Price" },
+        "line_total": { "type": "number", "format": "double", "x-nullable": true, "x-ms-summary": "Line Total" },
+        "tax_rate": { "type": "number", "format": "double", "x-nullable": true, "x-ms-summary": "Line Tax Rate" },
+        "tax_amount": { "type": "number", "format": "double", "x-nullable": true, "x-ms-summary": "Line Tax Amount" }
+      }
+    }
+  }
+}
