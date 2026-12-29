@@ -1,0 +1,145 @@
+# Copiar al repositorio público como .github/workflows/publicar-n8n.yml.
+# Durante la preparación, dejar NPM_N8N_STAGE_ENABLED sin configurar.
+name: Prepare FoliGrid n8n release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact stable version in connectors/n8n/package.json
+        required: true
+        type: string
+      commit:
+        description: Full SHA of the reviewed commit on main
+        required: true
+        type: string
+      stage_to_npm:
+        description: Stage in npm after release authorization
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: npm-n8n-nodes-foligrid
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      github.repository == 'foligrid/foligrid-integrations' &&
+      github.repository_id == '1509118648' &&
+      github.ref == 'refs/heads/main' &&
+      toJSON(github.event.repository.private) == 'false'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: connectors/n8n
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check release identity
+        env:
+          EXPECTED_VERSION: ${{ inputs.version }}
+          EXPECTED_COMMIT: ${{ inputs.commit }}
+        run: |
+          [[ "$EXPECTED_COMMIT" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$EXPECTED_COMMIT" == "$GITHUB_SHA" ]]
+          [[ "$(git rev-parse HEAD)" == "$EXPECTED_COMMIT" ]]
+          [[ "$EXPECTED_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          jq -e --arg version "$EXPECTED_VERSION" '
+            .name == "@foligrid/n8n-nodes-foligrid" and
+            .version == $version and
+            .private == true and
+            .license == "MIT" and
+            .repository.url == "git+https://github.com/foligrid/foligrid-integrations.git" and
+            .repository.directory == "connectors/n8n" and
+            (.keywords | index("n8n-community-node-package")) != null and
+            (.dependencies == null or .dependencies == {}) and
+            .publishConfig == null
+          ' package.json
+      - name: Test the public source
+        run: |
+          npm ci --ignore-scripts --legacy-peer-deps --no-audit --no-fund --registry=https://registry.npmjs.org
+          npm run lint
+          npm run build
+          npm test
+      - name: Package and inspect the release
+        id: pack
+        env:
+          EXPECTED_VERSION: ${{ inputs.version }}
+        run: |
+          release="$RUNNER_TEMP/n8n"
+          mkdir -p "$release"
+          npm pkg delete private
+          npm pack --ignore-scripts --json --pack-destination "$release" > "$release/pack.json"
+          packed_name="$(jq -er '.[0].filename' "$release/pack.json")"
+          tarball="$release/n8n-nodes-foligrid.tgz"
+          mv "$release/$packed_name" "$tarball"
+          diff -u <(cat <<'EOF'
+          package/LICENSE
+          package/README.md
+          package/dist/credentials/FoliGridApi.credentials.js
+          package/dist/foligridApi.js
+          package/dist/nodes/FoliGrid/FoliGrid.node.js
+          package/dist/nodes/FoliGrid/FoliGrid.node.json
+          package/dist/nodes/FoliGrid/foligrid.svg
+          package/package.json
+          EOF
+          ) <(tar -tzf "$tarball" | LC_ALL=C sort)
+          tar -xOf "$tarball" package/package.json | jq -e --arg version "$EXPECTED_VERSION" '
+            .name == "@foligrid/n8n-nodes-foligrid" and .version == $version and (has("private") | not)
+          '
+          sha256="$(sha256sum "$tarball")"
+          printf 'sha256=%s\n' "${sha256%% *}" >> "$GITHUB_OUTPUT"
+          printf 'Package `@foligrid/n8n-nodes-foligrid@%s`\n\nCommit `%s`\n\nTarball SHA-256 `%s`\n' \
+            "$EXPECTED_VERSION" "$GITHUB_SHA" "${sha256%% *}" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: foligrid-n8n-tarball-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/n8n/n8n-nodes-foligrid.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  stage:
+    if: inputs.stage_to_npm && vars.NPM_N8N_STAGE_ENABLED == 'true'
+    needs: build
+    runs-on: ubuntu-latest
+    environment: npm-n8n
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: foligrid-n8n-tarball-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/n8n
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Install npm with staged publishing support
+        run: npm install --global --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org npm@11.21.3
+      - name: Stage the tested package with provenance
+        shell: bash
+        env:
+          EXPECTED_SHA256: ${{ needs.build.outputs.sha256 }}
+          EXPECTED_VERSION: ${{ inputs.version }}
+        run: |
+          tarball="$RUNNER_TEMP/n8n/n8n-nodes-foligrid.tgz"
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$tarball" | sha256sum --check
+          tar -xOf "$tarball" package/package.json | jq -e --arg version "$EXPECTED_VERSION" '
+            .name == "@foligrid/n8n-nodes-foligrid" and .version == $version and (has("private") | not)
+          '
+          npm stage publish "$tarball" --ignore-scripts --registry=https://registry.npmjs.org \
+            --access public --tag latest --provenance

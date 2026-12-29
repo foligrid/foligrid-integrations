@@ -1,5 +1,5 @@
 {
-  "name": "n8n-nodes-foligrid",
+  "name": "@foligrid/n8n-nodes-foligrid",
   "version": "0.1.0",
   "private": true,
   "description": "Extract documents and retrieve extraction results with FoliGrid.",
@@ -11,7 +11,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/jmontesr/foligrid-integrations.git",
+    "url": "git+https://github.com/foligrid/foligrid-integrations.git",
     "directory": "connectors/n8n"
   },
   "keywords": [

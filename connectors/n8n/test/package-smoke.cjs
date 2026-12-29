@@ -16,7 +16,9 @@ const { getRequestHelperFunctions } = consumerRequire(
 	'n8n-core/dist/execution-engine/node-execution-context/utils/request-helpers/factory',
 );
 
-const packageDirectory = dirname(consumerRequire.resolve('n8n-nodes-foligrid/package.json'));
+const packageName = '@foligrid/n8n-nodes-foligrid';
+const packageManifest = consumerRequire(`${packageName}/package.json`);
+const packageDirectory = dirname(consumerRequire.resolve(`${packageName}/package.json`));
 const officialOrigin = 'https://api.foligrid.com';
 const externalOrigin = 'https://external.example.invalid';
 const auth = 'Bearer synthetic-demo-key';
@@ -36,7 +38,8 @@ test('the local archive contains only the runtime, brand icon, manifest, and REA
 		'dist/nodes/FoliGrid/foligrid.svg',
 		'package.json',
 	]);
-	assert.equal(consumerRequire('n8n-nodes-foligrid/package.json').dependencies, undefined);
+	assert.equal(packageManifest.name, packageName);
+	assert.equal(packageManifest.dependencies, undefined);
 });
 
 test('n8n loads the installed package and blocks redirects in execution and credential checks', async () => {
@@ -44,8 +47,11 @@ test('n8n loads the installed package and blocks redirects in execution and cred
 	await loader.loadAll();
 	const node = loader.nodeTypes.foliGrid.type;
 	const credential = loader.credentialTypes.foliGridApi.type;
-	const nodeInfo = { name: 'FoliGrid', type: 'n8n-nodes-foligrid.foliGrid', typeVersion: 1 };
+	const nodeInfo = { name: 'FoliGrid', type: `${packageName}.foliGrid`, typeVersion: 1 };
+	const codex = consumerRequire(`${packageName}/dist/nodes/FoliGrid/FoliGrid.node.json`);
 
+	assert.equal(loader.packageName, packageName);
+	assert.equal(codex.node, nodeInfo.type);
 	assert.equal(node.description.name, 'foliGrid');
 	assert.equal(node.description.usableAsTool, undefined);
 	assert.equal(credential.name, 'foliGridApi');
