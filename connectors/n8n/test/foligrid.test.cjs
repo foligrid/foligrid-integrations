@@ -10,17 +10,25 @@ const fileUrl = 'https://files.example.invalid/demo.pdf?signature=s%2Binit';
 const queued = { documentId: 'doc_demo', status: 'queued', pollUrl: 'https://external.invalid' };
 const options = { sync: true, externalId: 'demo-ref', filename: 'demo.pdf' };
 const extract = { operation: 'extract', parserId: 'prs_demo', fileUrl };
+const workflowType = '@foligrid/n8n-nodes-foligrid.foliGrid';
 
-function harness(parameters, httpRequest, continueOnFail = false) {
+function harness(parameters, httpRequest, { continueOnFail = false, tool = false, synthetic = false } = {}) {
 	const node = new FoliGrid();
 	return node.execute.call({
 		getInputData: () => parameters.map(() => ({ json: {} })),
-		getNodeParameter: (name, index, fallback) => parameters[index][name] ?? fallback,
+		getNodeParameter: (name, index, fallback, options) => {
+			if (name === 'operation' && (tool || synthetic)) {
+				assert.equal(options?.rawExpressions, true);
+			}
+			const item = parameters[index];
+			return Object.hasOwn(item, name) ? item[name] : fallback;
+		},
 		getCredentials: async (name) => {
 			assert.equal(name, 'foliGridApi');
 			return { apiKey: placeholderKey };
 		},
-		getNode: () => ({ name: 'FoliGrid' }),
+		getNode: () => ({ name: 'FoliGrid', type: synthetic ? `${workflowType}Tool` : workflowType }),
+		isToolExecution: () => tool,
 		continueOnFail: () => continueOnFail,
 		helpers: { httpRequest },
 	});
@@ -76,6 +84,50 @@ test('preserves a preflight validation document', async () => {
 	assert.deepEqual(item.json, body);
 });
 
+test('runs Get Document from an AI tool with only the document ID', async () => {
+	const body = { id: 'doc_demo', status: 'ready' };
+	const get = async (request) => {
+		assert.equal(request.method, 'GET');
+		assert.equal(request.url, `${origin}/v1/documents/doc_demo`);
+		assert.equal(request.body, undefined);
+		return { statusCode: 200, body };
+	};
+	for (const context of [{ tool: true }, { synthetic: true }]) {
+		const [items] = await harness(
+			[{ documentId: body.id }, { operation: 'get', documentId: body.id }],
+			get,
+			context,
+		);
+		assert.deepEqual(items, [
+			{ json: body, pairedItem: { item: 0 } },
+			{ json: body, pairedItem: { item: 1 } },
+		]);
+	}
+});
+
+test('rejects injected operations in AI tools before making a request', async () => {
+	const operations = ['extract', 'delete', '', false, 0, null, ['get'], { value: 'get' }, '={{ "get" }}'];
+	let requests = 0;
+	const httpRequest = async () => {
+		requests++;
+	};
+	for (const context of [{ tool: true }, { synthetic: true }]) {
+		const items = operations.map((operation) => ({ ...extract, documentId: 'doc_demo', operation }));
+		const [output] = await harness(items, httpRequest, { ...context, continueOnFail: true });
+		assert.deepEqual(
+			output.map((item) => item.json.error),
+			operations.map(() => 'FoliGrid Tool only supports Get Document.'),
+		);
+		await assert.rejects(harness([extract], httpRequest, context), {
+			message: 'FoliGrid Tool only supports Get Document.',
+		});
+		await assert.rejects(harness([{ documentId: '../other' }], httpRequest, context), {
+			message: 'Enter a valid document ID.',
+		});
+	}
+	assert.equal(requests, 0);
+});
+
 test('rejects inputs that could modify the authenticated request path', async () => {
 	const parameters = [
 		{ ...extract, parserId: '../another' },
@@ -91,7 +143,7 @@ test('rejects inputs that could modify the authenticated request path', async ()
 		async () => {
 			called = true;
 		},
-		true,
+		{ continueOnFail: true },
 	);
 	assert.equal(called, false);
 	assert.deepEqual(
@@ -110,7 +162,7 @@ test('sanitizes transport errors and rejects redirect responses', async () => {
 				headers: { location: `https://evil.example.invalid/${placeholderKey}` },
 				body: { reflected: placeholderKey },
 			}),
-			true,
+			{ continueOnFail: true },
 		);
 		assert.match(output[0][0].json.error, /unexpected redirect/);
 		assert.doesNotMatch(JSON.stringify(output), /synthetic-demo-key|evil\.example/);
@@ -124,7 +176,7 @@ test('sanitizes transport errors and rejects redirect responses', async () => {
 	const [[rateLimited]] = await harness(
 		[extract],
 		async () => ({ statusCode: 429, body: { reflected: placeholderKey } }),
-		true,
+		{ continueOnFail: true },
 	);
 	assert.equal(rateLimited.json.error, 'The FoliGrid API request failed (HTTP 429).');
 });

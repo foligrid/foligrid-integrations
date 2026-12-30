@@ -15,6 +15,7 @@ const { PackageDirectoryLoader } = consumerRequire(
 const { getRequestHelperFunctions } = consumerRequire(
 	'n8n-core/dist/execution-engine/node-execution-context/utils/request-helpers/factory',
 );
+const { NodeHelpers } = consumerRequire('n8n-workflow');
 
 const packageName = '@foligrid/n8n-nodes-foligrid';
 const packageManifest = consumerRequire(`${packageName}/package.json`);
@@ -39,6 +40,7 @@ test('the local archive contains only the runtime, brand icon, manifest, and REA
 		'package.json',
 	]);
 	assert.equal(packageManifest.name, packageName);
+	assert.equal(packageManifest.version, '0.1.1');
 	assert.equal(packageManifest.dependencies, undefined);
 });
 
@@ -53,7 +55,7 @@ test('n8n loads the installed package and blocks redirects in execution and cred
 	assert.equal(loader.packageName, packageName);
 	assert.equal(codex.node, nodeInfo.type);
 	assert.equal(node.description.name, 'foliGrid');
-	assert.equal(node.description.usableAsTool, undefined);
+	assert.equal(node.description.usableAsTool, true);
 	assert.equal(credential.name, 'foliGridApi');
 	assert.equal(credential.restrictToSupportedNodes, true);
 	assert.deepEqual(credential.supportedNodes, [node.description.name]);
@@ -119,5 +121,68 @@ test('n8n loads the installed package and blocks redirects in execution and cred
 	}
 
 	assert.equal(redirectsFollowed, 0);
+	assert.equal(nock.isDone(), true, nock.pendingMocks().join(', '));
+});
+
+test('the AI tool exposes Document ID and only sends document GET requests', async () => {
+	const loader = new PackageDirectoryLoader(packageDirectory);
+	await loader.loadAll();
+	const node = loader.nodeTypes.foliGrid.type;
+	const nodeInfo = {
+		name: 'FoliGrid Tool',
+		type: `${packageName}.foliGridTool`,
+		typeVersion: 1,
+	};
+	const toolDescription = { ...node.description, name: nodeInfo.type };
+	const input = {
+		documentId: 'doc_demo',
+		operation: 'extract',
+		parserId: 'prs_demo',
+		fileUrl: 'https://files.example.invalid/demo.pdf',
+		options: { sync: true },
+	};
+	const normalized = NodeHelpers.getNodeParameters(
+		toolDescription.properties,
+		input,
+		true,
+		false,
+		nodeInfo,
+		toolDescription,
+	);
+	assert.deepEqual(normalized, {
+		documentId: 'doc_demo',
+		toolDescription: 'Get an existing FoliGrid document by ID, including its status and available results.',
+	});
+
+	const helpers = getRequestHelperFunctions({}, nodeInfo, {});
+	let credentialReads = 0;
+	const execute = (parameters) =>
+		node.execute.call({
+			helpers,
+			getInputData: () => [{ json: {} }],
+			getNode: () => nodeInfo,
+			getNodeParameter: (name, _index, fallback) => parameters[name] ?? fallback,
+			getCredentials: async () => {
+				credentialReads++;
+				return { apiKey: 'synthetic-demo-key' };
+			},
+			continueOnFail: () => false,
+			isToolExecution: () => false,
+		});
+
+	const body = { id: 'doc_demo', status: 'ready' };
+	const api = nock(officialOrigin, { reqheaders: { authorization: auth } });
+	api.get('/v1/documents/doc_demo').reply(200, body);
+	const [[document]] = await execute(normalized);
+	assert.deepEqual(document.json, body);
+	assert.equal(credentialReads, 1);
+
+	await assert.rejects(execute(input), {
+		message: 'FoliGrid Tool only supports Get Document.',
+	});
+	await assert.rejects(execute({ ...input, operation: ['get'] }), {
+		message: 'FoliGrid Tool only supports Get Document.',
+	});
+	assert.equal(credentialReads, 1);
 	assert.equal(nock.isDone(), true, nock.pendingMocks().join(', '));
 });

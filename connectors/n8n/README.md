@@ -1,12 +1,16 @@
 # FoliGrid for n8n
 
-Use the FoliGrid node to extract structured data from a PDF or image and retrieve the resulting document in n8n. The preview of `@foligrid/n8n-nodes-foligrid` is available for local testing from a tarball.
+Use the FoliGrid node to extract structured data from a PDF or image and retrieve the resulting document in n8n. The community node is available on [npm](https://www.npmjs.com/package/@foligrid/n8n-nodes-foligrid).
 
 ## Try a workflow with built-in nodes
 
-[Import the sample invoice workflow](templates/) to see how a matching total and a $12 discrepancy take different routes. It runs with standard n8n nodes, a test parser, and an HTTP Header Auth credential. Live runs can consume FoliGrid credits. For a demo without an API key, run the [offline example](../../examples/).
+[Import the sample invoice workflow](https://github.com/foligrid/foligrid-integrations/tree/main/connectors/n8n/templates) to see how a matching total and a $12 discrepancy take different routes. It runs with standard n8n nodes, a test parser, and an HTTP Header Auth credential. Live runs can consume FoliGrid credits. For a demo without an API key, run the [offline example](https://github.com/foligrid/foligrid-integrations/tree/main/examples).
 
-## Install the local package
+## Install from npm
+
+On a self-hosted instance with community packages enabled, open **Settings → Community nodes → Install**. Enter `@foligrid/n8n-nodes-foligrid`, review the package details, and install it. Add **FoliGrid** to a workflow or connect **FoliGrid Tool** to an AI Agent.
+
+## Build the local package
 
 Build the tarball from this directory.
 
@@ -34,6 +38,12 @@ The output is the FoliGrid API response. A queued job returns a `documentId` and
 ## Get a document
 
 Choose **Get Document** and use the ID returned by Extract Document, for example `{{ $json.documentId ?? $json.id }}`. If the status is `queued` or `processing`, use n8n's **Wait** node before querying again. Limit the number of attempts and handle `ready`, `needs_review`, `rejected_duplicate`, `failed_preflight`, and `failed` as terminal statuses.
+
+## Get a document with an AI Agent
+
+Connect **FoliGrid Tool** to the **Tool** input of an **AI Agent**. Select a FoliGrid API credential with `documents:read` for lookups and `parsers:read` for the credential check. Set **Document ID** to a specific document or map it from a trusted workflow step. Only let the model choose an ID if it may access any document the credential can read.
+
+The tool returns the document’s current status and available results to the agent. Make sure your model provider may receive this data. Use **Extract Document** in a regular workflow step to submit a file.
 
 ## Example workflow
 

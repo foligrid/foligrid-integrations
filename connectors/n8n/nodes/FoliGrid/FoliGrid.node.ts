@@ -3,6 +3,7 @@ import type {
 	IExecuteFunctions,
 	IHttpRequestOptions,
 	INodeExecutionData,
+	INodeProperties,
 	INodeType,
 	INodeTypeDescription,
 } from 'n8n-workflow';
@@ -11,6 +12,15 @@ import { NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
 import { API_ORIGIN, API_TIMEOUT_MS, bearerHeaders, CREDENTIAL_NAME } from '../../foligridApi';
 
 const ID_PATTERN = /^[a-zA-Z0-9_-]{3,128}$/;
+
+const documentIdProperty: INodeProperties = {
+	displayName: 'Document ID',
+	name: 'documentId',
+	type: 'string',
+	required: true,
+	default: '',
+	description: 'The documentId from a queued extraction or the ID of an existing document',
+};
 
 function isValidId(value: unknown): value is string {
 	return typeof value === 'string' && ID_PATTERN.test(value);
@@ -103,8 +113,7 @@ export class FoliGrid implements INodeType {
 		defaults: { name: 'FoliGrid' },
 		inputs: [NodeConnectionTypes.Main],
 		outputs: [NodeConnectionTypes.Main],
-		// Extraction consumes credits and is initiated by a workflow step.
-		usableAsTool: undefined,
+		usableAsTool: true,
 		credentials: [{ name: CREDENTIAL_NAME, required: true }],
 		properties: [
 			{
@@ -117,6 +126,7 @@ export class FoliGrid implements INodeType {
 					{ name: 'Get Document', value: 'get', action: 'Get a document' },
 				],
 				default: 'extract',
+				displayOptions: { show: { '@tool': [false] } },
 			},
 			{
 				displayName: 'Parser ID',
@@ -125,7 +135,7 @@ export class FoliGrid implements INodeType {
 				required: true,
 				default: '',
 				description: 'ID of the FoliGrid parser to use',
-				displayOptions: { show: { operation: ['extract'] } },
+				displayOptions: { show: { '@tool': [false], operation: ['extract'] } },
 			},
 			{
 				displayName: 'File URL',
@@ -134,7 +144,7 @@ export class FoliGrid implements INodeType {
 				required: true,
 				default: '',
 				description: 'Public or pre-signed HTTPS URL for the PDF, PNG, or JPG file',
-				displayOptions: { show: { operation: ['extract'] } },
+				displayOptions: { show: { '@tool': [false], operation: ['extract'] } },
 			},
 			{
 				displayName: 'Options',
@@ -142,7 +152,7 @@ export class FoliGrid implements INodeType {
 				type: 'collection',
 				placeholder: 'Add Option',
 				default: {},
-				displayOptions: { show: { operation: ['extract'] } },
+				displayOptions: { show: { '@tool': [false], operation: ['extract'] } },
 				options: [
 					{
 						displayName: 'External Reference ID',
@@ -168,13 +178,19 @@ export class FoliGrid implements INodeType {
 				],
 			},
 			{
-				displayName: 'Document ID',
-				name: 'documentId',
-				type: 'string',
-				required: true,
-				default: '',
-				description: 'The documentId from a queued extraction or the ID of an existing document',
-				displayOptions: { show: { operation: ['get'] } },
+				...documentIdProperty,
+				displayOptions: { show: { '@tool': [false], operation: ['get'] } },
+			},
+			{
+				...documentIdProperty,
+				displayOptions: { show: { '@tool': [true] } },
+			},
+			{
+				displayName: 'Tool Description',
+				name: 'toolDescription',
+				type: 'hidden',
+				default: 'Get an existing FoliGrid document by ID, including its status and available results.',
+				displayOptions: { show: { '@tool': [true] } },
 			},
 		],
 	};
@@ -182,10 +198,20 @@ export class FoliGrid implements INodeType {
 	async execute(this: IExecuteFunctions): Promise<INodeExecutionData[][]> {
 		const output: INodeExecutionData[] = [];
 		const input = this.getInputData();
+		const node = this.getNode();
+		const isTool = this.isToolExecution?.() || node.type.split('.').pop() === 'foliGridTool';
 
 		for (let itemIndex = 0; itemIndex < input.length; itemIndex++) {
 			try {
-				const operation = this.getNodeParameter('operation', itemIndex);
+				// The tool has no operation field. Reject an injected value without evaluating it.
+				const operation = isTool
+					? this.getNodeParameter('operation', itemIndex, 'get', { rawExpressions: true })
+					: this.getNodeParameter('operation', itemIndex);
+				if (isTool && operation !== 'get') {
+					throw new NodeOperationError(node, 'FoliGrid Tool only supports Get Document.', {
+						itemIndex,
+					});
+				}
 				let document: IDataObject;
 				switch (operation) {
 					case 'extract': {

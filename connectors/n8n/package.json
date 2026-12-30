@@ -1,6 +1,6 @@
 {
   "name": "@foligrid/n8n-nodes-foligrid",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Extract documents and retrieve extraction results with FoliGrid.",
   "license": "MIT",
