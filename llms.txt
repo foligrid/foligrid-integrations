@@ -37,6 +37,7 @@ Full specification: https://foligrid.com/llms-full.txt
 - [Google Sheets](https://foligrid.com/connect/google-sheets): Native OAuth sync with Schema Lock column protection.
 - [QuickBooks Online](https://foligrid.com/connect/quickbooks-online): Spreadsheet export and import guidance.
 - [Xero](https://foligrid.com/connect/xero): Spreadsheet export and import guidance.
+- [FoliGrid workflows for n8n](https://github.com/foligrid/foligrid-integrations/blob/main/connectors/n8n/templates/WORKFLOW-GUIDE.md) — Send verified invoice lines to Google Sheets or download a CSV by document ID with the verified FoliGrid community node.
 - [Zapier & Make](https://foligrid.com/connect/zapier-and-make): Connector source for REST Hook triggers (`document.ready`, `document.needs_review`) and extract actions. Public directory listings have not been verified.
 - [HMAC Webhooks, DLQ & 2-Tab Excel](https://foligrid.com/connect/webhooks-and-excel): Signed webhooks with up to 5 attempts, 1-click DLQ replay, and linked XLSX exports.
 

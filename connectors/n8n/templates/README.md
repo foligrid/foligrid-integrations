@@ -1,4 +1,16 @@
-# Extract and verify a sample invoice with FoliGrid
+# FoliGrid workflows for n8n
+
+Choose a manual workflow. All three keep credentials in n8n.
+
+| Goal | Workflow JSON | Requirements |
+| --- | --- | --- |
+| Write checked line items to Google Sheets | [Invoice to Sheets](invoice-line-items-to-google-sheets.json) | FoliGrid node and a private Google Sheet |
+| Export a saved invoice without another extraction | [Invoice to CSV](existing-invoice-to-csv.json) | FoliGrid node and a document ID |
+| Compare a balanced invoice with a discrepancy | [Sample invoice](extract-sample-invoice.json) | Built-in nodes and an active parser |
+
+[Set up the verified FoliGrid node, Google Sheets and CSV workflows](WORKFLOW-GUIDE.md). Use the instructions below for the built-in example.
+
+## Extract and verify a sample invoice with built-in nodes
 
 This n8n workflow submits FoliGrid’s public sample invoice and shows the extracted fields, line items, and validation results. It uses n8n’s built-in nodes and runs when you select **Execute workflow**.
 

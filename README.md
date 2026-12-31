@@ -10,7 +10,9 @@ Choose a way to try the review step.
 
 - **Postman, with saved responses.** [Compare the two invoices in Postman](https://www.postman.com/telecoms-engineer-1135055-380642/foligrid-invoice-extraction-api/overview) without a key or credits. The [setup guide](examples/automation/) includes the downloadable collection, live credit rules, three cURL examples for Pabbly Connect and sample webhook bodies.
 - **Make, with sample data.** [Import the blueprint](connectors/make/templates/) and run it once. Only the flagged invoice reaches the summary. No FoliGrid key is required. Make credits apply.
-- **n8n, with a test parser.** [Import the workflow](connectors/n8n/templates/) and add a FoliGrid API key. Runs use standard nodes and can consume FoliGrid credits.
+- **n8n and Google Sheets.** [Send verified invoice lines to a private sheet](connectors/n8n/templates/WORKFLOW-GUIDE.md#send-invoice-lines-to-google-sheets). Submit a new file once or resume from a saved ID.
+- **n8n and CSV.** [Download an existing invoice as CSV](connectors/n8n/templates/WORKFLOW-GUIDE.md). Use a document ID to fetch the result without another extraction.
+- **n8n with built-in nodes.** [Try the original sample workflow](connectors/n8n/templates/#extract-and-verify-a-sample-invoice-with-built-in-nodes). Live extractions can use FoliGrid credits.
 - **Node.js, offline.** Run the command below to see both results without an account or network access.
 
 ## Run the offline example
@@ -36,7 +38,7 @@ Submit an extraction to `POST /v1/parsers/{id}/extract`. A completed submission 
 
 ## Connectors
 
-The code below is available under MIT. These packages have no public marketplace listings yet. Use the linked setup guides for local or private testing.
+FoliGrid is a verified community node on n8n Cloud. The source and examples below are available under the MIT license. Check each guide for installation and availability on its platform.
 
 For instant notifications, grant `hooks:write`. The `document.ready` event requires **Auto-export verified documents** on the parser. The `document.needs_review` event works with either setting. Use `deliveryId` to handle duplicate deliveries. Before sending an invoice downstream, confirm the document is `ready`, `validation.mathStatus` is `verified`, `validation.flags` is an empty array, and the fields you need are present. Route discrepancies to a reviewer.
 
@@ -48,7 +50,7 @@ Keep API keys in the platform’s credential store. Use synthetic documents for 
 | [Make blueprint](connectors/make/templates/) | A JSON filter and review summary using built-in Make modules and two sample invoices. |
 | [Make](connectors/make/) | Custom app manifests for extraction, document retrieval and search, a general API call, and two instant triggers. |
 | [n8n workflow](connectors/n8n/templates/) | Import the [sample JSON](connectors/n8n/templates/extract-sample-invoice.json) to separate verified invoices from those that need review. No community package is required. |
-| [n8n node](connectors/n8n/) | Local package for URL-based extraction and document retrieval on a self-hosted instance. |
+| [n8n node](connectors/n8n/) | Verified community node for n8n Cloud and self-hosted n8n. [Import the Google Sheets and CSV workflows](connectors/n8n/templates/WORKFLOW-GUIDE.md). |
 | [Pipedream Connect](connectors/pipedream/) | Extract Document and Get Document by ID. Returns routing details by default and optional invoice or purchase order fields on lookup. Private publishing requires Pipedream custom tools. |
 | [Microsoft Power Automate](connectors/power-automate/) | Custom connector definition for listing active parsers, extracting documents and retrieving data by ID. Validated as Swagger 2.0. Tenant testing and Microsoft certification are pending. |
 

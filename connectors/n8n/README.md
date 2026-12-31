@@ -1,10 +1,15 @@
 # FoliGrid for n8n
 
-Use the FoliGrid node to extract structured data from a PDF or image and retrieve the resulting document in n8n. The community node is available on [npm](https://www.npmjs.com/package/@foligrid/n8n-nodes-foligrid).
+FoliGrid is a verified community node for n8n Cloud and self-hosted n8n. Use **Extract Document** to submit a PDF or image and **Get Document** to retrieve its status and line items. The package is available on [npm](https://www.npmjs.com/package/@foligrid/n8n-nodes-foligrid).
 
-## Try a workflow with built-in nodes
+## Install on n8n Cloud
 
-[Import the sample invoice workflow](https://github.com/foligrid/foligrid-integrations/tree/main/connectors/n8n/templates) to see how a matching total and a $12 discrepancy take different routes. It runs with standard n8n nodes, a test parser, and an HTTP Header Auth credential. Live runs can consume FoliGrid credits. For a demo without an API key, run the [offline example](https://github.com/foligrid/foligrid-integrations/tree/main/examples).
+An instance owner or admin can search for **FoliGrid** in the canvas node picker. Select the verified community node and install it. If it is missing, check whether verified community nodes are enabled for your instance. [n8n installation instructions](https://docs.n8n.io/integrations/community-nodes/installation/verified-install/)
+
+## Try a workflow
+
+- [Send checked invoice lines to Google Sheets or download a CSV](https://github.com/foligrid/foligrid-integrations/blob/main/connectors/n8n/templates/WORKFLOW-GUIDE.md). Both workflows let you look up an existing document without spending more extraction credits.
+- [Import the sample invoice workflow with built-in nodes](https://github.com/foligrid/foligrid-integrations/tree/main/connectors/n8n/templates) to see how a matching total and a $12 discrepancy take different routes. Live extractions can use FoliGrid credits. For a demo without an API key, run the [offline example](https://github.com/foligrid/foligrid-integrations/tree/main/examples).
 
 ## Install from npm
 

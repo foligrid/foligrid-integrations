@@ -1,0 +1,338 @@
+{
+  "name": "Export an Existing FoliGrid Invoice as CSV",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        240
+      ],
+      "id": "f1ec663c-abd2-487b-9744-e5f3037f8359",
+      "name": "Run Manually"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "668db182-a87f-4c9d-be51-5dd2483a5da8",
+              "name": "documentId",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        240
+      ],
+      "id": "ff7da1b0-2aca-40ca-824f-76f52cd4ab2a",
+      "name": "Document Settings",
+      "notes": "Enter the ID of an existing FoliGrid invoice."
+    },
+    {
+      "parameters": {
+        "jsCode": "  const documentId = String($input.first().json.documentId ?? '').trim();\n  if (!/^[a-zA-Z0-9_-]{3,128}$/.test(documentId)) {\n    return [{ json: { outcome: 'review', reason: 'Enter a valid existing FoliGrid document ID.' } }];\n  }\n  return [{ json: { outcome: 'continue', documentId } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        240
+      ],
+      "id": "741e46ff-f6d9-4670-aeb8-2c2fa0eb88c5",
+      "name": "Check Document ID"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9db5387d-d82e-484e-bfac-635eb5bec6ed",
+              "leftValue": "={{ $json.outcome === 'continue' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        240
+      ],
+      "id": "c379432e-afb6-415d-b78f-9ed087df4010",
+      "name": "Is the Document ID Ready?"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "documentId": "={{ $json.documentId }}"
+      },
+      "type": "@foligrid/n8n-nodes-foligrid.foliGrid",
+      "typeVersion": 1,
+      "position": [
+        880,
+        160
+      ],
+      "id": "eff1892c-1c41-4fd7-b8f8-0eb54dcbedcc",
+      "name": "Get Invoice",
+      "retryOnFail": false,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const documentId = $('Check Document ID').first().json.documentId;\nconst externalId = '';\nconst canPollAgain = false;\nconst pendingReason = 'The invoice is still processing. Run this lookup again after it is ready.';\n\nconst document = $input.first().json;\nconst flags = document.validation?.flags;\nconst output = {\n  documentId,\n  externalId: typeof document.externalId === 'string' ? document.externalId : externalId,\n  status: typeof document.status === 'string' ? document.status : 'unavailable',\n  mathStatus: document.validation?.mathStatus ?? null,\n  flags: Array.isArray(flags) ? flags : null,\n};\nfunction review(reason) {\n  return [{ json: { ...output, outcome: 'review', reason } }];\n}\n\nif (document.error || typeof document.status !== 'string') {\n  return review('FoliGrid could not return this document. Check the API key and document ID before looking it up again.');\n}\nif (document.id !== documentId) {\n  return review('FoliGrid returned a different document ID.');\n}\nif (document.deletionPending === true) {\n  return review('FoliGrid marked this document for deletion. Check the source invoice before exporting.');\n}\nif (['queued', 'processing'].includes(document.status)) {\n  if (canPollAgain) return [{ json: { ...output, outcome: 'pending' } }];\n  return review(pendingReason);\n}\nif (document.duplicateOfDocId) {\n  return review('FoliGrid marked this as a duplicate. Review the original invoice before exporting.');\n}\nif (document.status !== 'ready' || output.mathStatus !== 'verified' ||\n    document.validation?.mathPassed !== true || !Array.isArray(flags) || flags.length !== 0) {\n  return review('Review the document status, math checks, and validation flags in FoliGrid.');\n}\n\nconst invoice = document.extractedSummary;\nconst lines = invoice?.line_items;\nfunction hasText(value) {\n  return typeof value === 'string' && value.trim().length > 0;\n}\nfunction isDecimal(value) {\n  if (typeof value === 'number') return Number.isFinite(value);\n  return typeof value === 'string' && /^-?(?:\\d+(?:\\.\\d+)?|\\.\\d+)$/.test(value);\n}\nfunction isEmpty(value) {\n  return value === null || value === undefined || value === '';\n}\n\nif (!hasText(invoice?.vendor_name) || !hasText(invoice?.invoice_number) ||\n    !hasText(invoice?.invoice_date) || !hasText(invoice?.currency) ||\n    !/^[A-Z]{3}$/.test(invoice.currency) || !isDecimal(invoice?.grand_total) ||\n    (!isEmpty(invoice.tax_treatment) && !hasText(invoice.tax_treatment)) ||\n    (!isEmpty(invoice.tax_amount) && !isDecimal(invoice.tax_amount))) {\n  return review('A required invoice field is missing or an invoice amount is not a normalized decimal.');\n}\nif (!Array.isArray(lines) || lines.length < 1 || lines.length > 200 ||\n    (invoice.line_items_count !== undefined && invoice.line_items_count !== lines.length)) {\n  return review('The complete line-item list is unavailable or outside the supported range of 1 to 200 rows.');\n}\n\nconst rows = [];\nfor (const [index, line] of lines.entries()) {\n  if (!hasText(line?.description) || !isDecimal(line.qty) ||\n      !isDecimal(line.unit_price) || !isDecimal(line.line_total) ||\n      (!isEmpty(line.sku) && !hasText(line.sku)) ||\n      (!isEmpty(line.tax_rate) && !isDecimal(line.tax_rate)) ||\n      (!isEmpty(line.tax_amount) && !isDecimal(line.tax_amount))) {\n    return review(`Line ${index + 1} is missing a description or has an invalid quantity, price, total, or tax field. No rows were exported.`);\n  }\n  const lineNumber = index + 1;\n  rows.push({\n    row_key: `${documentId}:${lineNumber}`,\n    document_id: documentId,\n    line_number: lineNumber,\n    invoice_line_count: lines.length,\n    vendor_name: invoice.vendor_name,\n    invoice_number: invoice.invoice_number,\n    invoice_date: invoice.invoice_date,\n    currency: invoice.currency,\n    sku: line.sku ?? '',\n    description: line.description,\n    quantity: line.qty,\n    unit_price: line.unit_price,\n    line_total: line.line_total,\n    line_tax_rate: line.tax_rate ?? '',\n    line_tax_amount: line.tax_amount ?? '',\n    invoice_tax_treatment: invoice.tax_treatment ?? '',\n    invoice_tax_amount: invoice.tax_amount ?? '',\n    invoice_grand_total: invoice.grand_total,\n  });\n}\nreturn [{ json: { ...output, outcome: 'verified', rows } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        160
+      ],
+      "id": "8f0395ea-64ba-4d5c-afb6-8ff4568ee0ea",
+      "name": "Inspect Invoice"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "37675864-1d30-4db1-9d3c-bd3bd2b2e2e4",
+              "leftValue": "={{ $json.outcome === 'verified' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        160
+      ],
+      "id": "4cafe282-47aa-4267-853b-7ad06be2be20",
+      "name": "May Export Every Line?"
+    },
+    {
+      "parameters": {
+        "jsCode": "  return $input.first().json.rows.map((row) => {\n    function protectText(key, value) {\n      const textColumns = ['vendor_name', 'invoice_number', 'invoice_date', 'sku', 'description', 'invoice_tax_treatment'];\n      if (textColumns.includes(key) && typeof value === 'string' &&\n          /^[\\s\\p{Cf}]*[=+@\\-\\t\\r\\n＝＋＠－]/u.test(value)) {\n        return \"'\" + value;\n      }\n      return value;\n    }\n    return { json: Object.fromEntries(Object.entries(row).map(([key, value]) => [key, protectText(key, value)])) };\n  });"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        80
+      ],
+      "id": "a8f985e6-903c-4992-9abf-e8569a0f4ee7",
+      "name": "Prepare CSV Rows"
+    },
+    {
+      "parameters": {
+        "operation": "csv",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": "={{ 'invoice-' + $json.document_id + '.csv' }}",
+          "headerRow": true
+        }
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        80
+      ],
+      "id": "1e0df99a-f0db-474b-b8a7-f16888f6ba91",
+      "name": "Download Invoice CSV"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        430
+      ],
+      "id": "46b7a56a-23ff-412b-98ad-f247a3b39134",
+      "name": "Needs Manual Review",
+      "notes": "Use the document ID and the reason in the output to resolve the issue in FoliGrid. Run the same lookup after review."
+    },
+    {
+      "parameters": {
+        "content": "## Look up an existing invoice\nInstall **FoliGrid** on n8n Cloud when it appears among verified community nodes. For self-hosted n8n, an admin can install `@foligrid/n8n-nodes-foligrid` from npm. Compatible package versions are **0.1.0** and **0.1.1**. [Install a verified node](https://docs.n8n.io/integrations/community-nodes/installation/verified-install/)\n\nSelect a **FoliGrid API** credential with `documents:read` in **Get Invoice**. Add `parsers:read` for the credential test. Copy an existing invoice ID from FoliGrid into **documentId** in **Document Settings**, then select **Execute workflow**. This makes one lookup and uses no extraction credits.",
+        "width": 585,
+        "height": 325,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -165
+      ],
+      "id": "1b857744-b274-43ab-b74d-60f5c659ab15",
+      "name": "Configure a Read-Only Lookup"
+    },
+    {
+      "parameters": {
+        "content": "## Download or review\nOpen **Download Invoice CSV** → **Binary** and download `data`. If the workflow ends at **Needs Manual Review**, use its status, validation flags, and document ID to inspect the invoice in FoliGrid. It creates a CSV only when the complete invoice passes all checks.\n\n[Workflow guide](https://github.com/foligrid/foligrid-integrations/blob/main/connectors/n8n/templates/WORKFLOW-GUIDE.md) · [Workflow image](https://raw.githubusercontent.com/foligrid/foligrid-integrations/main/connectors/n8n/templates/existing-invoice-to-csv.png)",
+        "width": 720,
+        "height": 275,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1070,
+        -270
+      ],
+      "id": "bd3f9ae1-877a-41f3-9055-62c28948e4e5",
+      "name": "Get the CSV or Review the Invoice"
+    }
+  ],
+  "connections": {
+    "Run Manually": {
+      "main": [
+        [
+          {
+            "node": "Document Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Document Settings": {
+      "main": [
+        [
+          {
+            "node": "Check Document ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Document ID": {
+      "main": [
+        [
+          {
+            "node": "Is the Document ID Ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is the Document ID Ready?": {
+      "main": [
+        [
+          {
+            "node": "Get Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Needs Manual Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Invoice": {
+      "main": [
+        [
+          {
+            "node": "Inspect Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inspect Invoice": {
+      "main": [
+        [
+          {
+            "node": "May Export Every Line?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "May Export Every Line?": {
+      "main": [
+        [
+          {
+            "node": "Prepare CSV Rows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Needs Manual Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare CSV Rows": {
+      "main": [
+        [
+          {
+            "node": "Download Invoice CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "pinData": {}
+}
