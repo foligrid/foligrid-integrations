@@ -560,48 +560,80 @@
     },
     {
       "parameters": {
-        "content": "## Configure FoliGrid\nInstall **FoliGrid** on n8n Cloud when it appears among verified community nodes. For self-hosted n8n, an admin can install `@foligrid/n8n-nodes-foligrid` from npm. Compatible package versions are **0.1.0** and **0.1.1**. [Install a verified node](https://docs.n8n.io/integrations/community-nodes/installation/verified-install/)\n\nSelect a **FoliGrid API** credential in both FoliGrid steps. The key needs `documents:read` for lookup, plus `extract` for new submissions. Add `parsers:read` for the n8n credential test. Enable math checks on an **AP Supplier Invoice** parser.\n\nFor a new document, leave **documentId** blank and enter **parserId**, an HTTPS **fileUrl**, and a unique **externalId** reference in **Invoice Settings**. A new submission can use credits.",
-        "width": 600,
-        "height": 370,
-        "color": 7
+        "content": "### How it works\nRun this workflow manually to send invoice lines to a private Google Sheet. Submit a new file or resume by document ID. The workflow checks processing up to six times and exports all 1–200 lines together only after the invoice passes validation. Save the ID before leaving the editor.\n\n### Setup\n[Install FoliGrid](https://docs.n8n.io/integrations/community-nodes/installation/verified-install/) on n8n Cloud or install `@foligrid/n8n-nodes-foligrid` on self-hosted n8n. Tested with **0.1.0** and **0.1.1**.\n\n1. Select a **FoliGrid API** credential in both FoliGrid nodes. Use `documents:read` for lookup, `extract` for submission and `parsers:read` for the credential test.\n2. Create a **Verified Lines** tab in a private spreadsheet. Paste the header from the sheet section into **A1**. In the Sheets node, select the document, tab and **Google Sheets OAuth2** credential with edit access. Keep **row_key** as the match column and **Let n8n format** (RAW).\n3. In **Invoice Settings**, enter **documentId** to resume. For a new invoice leave it blank, enter the **parserId** of an **AP Supplier Invoice** parser with math checks, an HTTPS **fileUrl** and a unique **externalId**. New submissions can use credits.\n\n### Customization\nChange the destination tab in the Sheets node. Run one export at a time and check for partial writes before resuming.\n\n[Workflow guide](https://github.com/foligrid/foligrid-integrations/blob/main/connectors/n8n/templates/WORKFLOW-GUIDE.md) · [Workflow image](https://raw.githubusercontent.com/foligrid/foligrid-integrations/main/connectors/n8n/templates/invoice-line-items-to-google-sheets.png)",
+        "width": 825,
+        "height": 1060,
+        "color": 1
       },
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        0,
-        -190
+        -910,
+        -260
       ],
       "id": "9197bbbc-c098-430d-a17d-306a55ea1c4e",
       "name": "Configure FoliGrid"
     },
     {
       "parameters": {
-        "content": "## Resume by document ID\nCopy an existing FoliGrid document ID into **documentId** in **Invoice Settings**. You can get it from an earlier execution or the invoice details in FoliGrid. This skips submission. If FoliGrid did not return an ID, use the external reference to check recent documents before you run again.\n\n[Workflow guide](https://github.com/foligrid/foligrid-integrations/blob/main/connectors/n8n/templates/WORKFLOW-GUIDE.md) · [Workflow image](https://raw.githubusercontent.com/foligrid/foligrid-integrations/main/connectors/n8n/templates/invoice-line-items-to-google-sheets.png)",
-        "width": 620,
-        "height": 295,
-        "color": 5
+        "content": "## Choose the invoice source\nAn existing document ID skips extraction. A new invoice needs a parser, an accessible HTTPS file URL and a reference.",
+        "width": 890,
+        "height": 480,
+        "color": 7
       },
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        680,
-        -120
+        -65,
+        70
+      ],
+      "id": "05b9623c-99c3-5615-969a-c495cfdfb873",
+      "name": "Choose the Invoice Source"
+    },
+    {
+      "parameters": {
+        "content": "## Save the document ID\nKeep the ID to resume without a second charge. If submission returns no ID, check recent documents by reference before trying again.",
+        "width": 850,
+        "height": 650,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        840,
+        30
       ],
       "id": "2af8f90b-119f-45d9-989b-c37acbb48864",
       "name": "Recover a Run"
     },
     {
       "parameters": {
-        "content": "## Configure a private Google Sheet\nCreate a **Verified Lines** tab. Copy the tab-separated header below into **A1**. If needed, use **Data → Split text to columns** with the tab separator.\n\n```tsv\nrow_key\tdocument_id\tline_number\tinvoice_line_count\tvendor_name\tinvoice_number\tinvoice_date\tcurrency\tsku\tdescription\tquantity\tunit_price\tline_total\tline_tax_rate\tline_tax_amount\tinvoice_tax_treatment\tinvoice_tax_amount\tinvoice_grand_total\n```\n\nIn **Send Verified Lines to Google Sheets**, select a **Google Sheets OAuth2** credential with spreadsheet edit access, the private spreadsheet, and **Verified Lines**. Keep **row_key** as the match column and **Let n8n format** (RAW) as the cell format.\n\nRun one export at a time. On a delivery error, look up the existing ID and check the sheet for partial writes.",
-        "width": 650,
-        "height": 450,
-        "color": 4
+        "content": "## Wait for a verified invoice\nChecks run five seconds apart while processing. Missing fields, duplicate warnings, incomplete lines and math discrepancies send the invoice to manual review.",
+        "width": 865,
+        "height": 1000,
+        "color": 7
       },
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        2590,
-        -310
+        1705,
+        -180
+      ],
+      "id": "d03c1bc1-d62a-54a7-a675-6f893f9d7b60",
+      "name": "Check the Complete Invoice"
+    },
+    {
+      "parameters": {
+        "content": "## Update matching rows or add new lines\nPaste this tab-separated header into A1. Each row matches on document ID and line position.\n\n```tsv\nrow_key\tdocument_id\tline_number\tinvoice_line_count\tvendor_name\tinvoice_number\tinvoice_date\tcurrency\tsku\tdescription\tquantity\tunit_price\tline_total\tline_tax_rate\tline_tax_amount\tinvoice_tax_treatment\tinvoice_tax_amount\tinvoice_grand_total\n```",
+        "width": 740,
+        "height": 910,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2585,
+        -220
       ],
       "id": "3f33d0db-d077-41c0-98c6-91d0c8da7af0",
       "name": "Set Up a Private Sheet"

@@ -203,11 +203,23 @@ test('CSV preserves types, row keys and amounts while escaping formula-like sour
 	assert.equal(node(csvWorkflow, 'Download Invoice CSV').parameters.operation, 'csv');
 });
 
-test('sticky notes render as Markdown with line breaks and pasteable sheet headers', () => {
+test('the canvas has a yellow overview, short section notes and pasteable sheet headers', () => {
 	for (const workflow of [sheetsWorkflow, csvWorkflow]) {
-		for (const sticky of workflow.nodes.filter((entry) => entry.type === 'n8n-nodes-base.stickyNote')) {
-			assert.match(sticky.parameters.content, /^## [^\n]+\n/);
-			assert.doesNotMatch(sticky.parameters.content, /\\[nt]/);
+		const notes = workflow.nodes.filter((entry) => entry.type === 'n8n-nodes-base.stickyNote');
+		const introductions = notes.filter((note) => note.parameters.color === 1);
+		assert.equal(introductions.length, 1);
+		const intro = introductions[0];
+		assert.match(intro.parameters.content, /^### How it works\n[\s\S]*\n### Setup\n/);
+		const words = intro.parameters.content.trim().split(/\s+/).length;
+		assert.ok(words >= 100 && words <= 300);
+		assert.ok(notes.length >= 3);
+		for (const note of notes) {
+			assert.doesNotMatch(note.parameters.content, /\\[nt]/);
+			if (note === intro) continue;
+			assert.equal(note.parameters.color, 7);
+			assert.ok(note.position[0] > intro.position[0]);
+			assert.match(note.parameters.content, /^## [^\n]+\n/);
+			assert.ok(note.parameters.content.trim().split(/\s+/).length < 50);
 		}
 	}
 	const headers = node(sheetsWorkflow, 'Set Up a Private Sheet').parameters.content;

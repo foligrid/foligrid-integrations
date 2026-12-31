@@ -191,32 +191,64 @@
     },
     {
       "parameters": {
-        "content": "## Look up an existing invoice\nInstall **FoliGrid** on n8n Cloud when it appears among verified community nodes. For self-hosted n8n, an admin can install `@foligrid/n8n-nodes-foligrid` from npm. Compatible package versions are **0.1.0** and **0.1.1**. [Install a verified node](https://docs.n8n.io/integrations/community-nodes/installation/verified-install/)\n\nSelect a **FoliGrid API** credential with `documents:read` in **Get Invoice**. Add `parsers:read` for the credential test. Copy an existing invoice ID from FoliGrid into **documentId** in **Document Settings**, then select **Execute workflow**. This makes one lookup and uses no extraction credits.",
-        "width": 585,
-        "height": 325,
-        "color": 7
+        "content": "### How it works\nRun this workflow manually to download an invoice you already processed in FoliGrid. One lookup retrieves the document without using extraction credits. The workflow prepares a CSV only if all 1–200 lines pass validation. If a check fails, open **Needs Manual Review** to see the reason and document ID.\n\n### Setup\n[Install FoliGrid](https://docs.n8n.io/integrations/community-nodes/installation/verified-install/) on n8n Cloud or install `@foligrid/n8n-nodes-foligrid` on self-hosted n8n. Tested with **0.1.0** and **0.1.1**.\n\n1. In **Get Invoice**, choose a **FoliGrid API** credential for the organization that owns the invoice. Use `documents:read` for the lookup and `parsers:read` for the credential test.\n2. Copy the invoice's document ID from FoliGrid into **documentId** in **Document Settings**. Select **Execute workflow**.\n3. In **Download Invoice CSV**, open **Binary** and download **data**. Store the file privately. If processing is still underway, try the same ID again when the invoice is ready.\n\n### Customization\nChoose a different filename in the CSV node. Keep the spreadsheet formula protection when changing output fields.\n\n[Workflow guide](https://github.com/foligrid/foligrid-integrations/blob/main/connectors/n8n/templates/WORKFLOW-GUIDE.md) · [Workflow image](https://raw.githubusercontent.com/foligrid/foligrid-integrations/main/connectors/n8n/templates/existing-invoice-to-csv.png)",
+        "width": 800,
+        "height": 915,
+        "color": 1
       },
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        0,
-        -165
+        -885,
+        -200
       ],
       "id": "1b857744-b274-43ab-b74d-60f5c659ab15",
       "name": "Configure a Read-Only Lookup"
     },
     {
       "parameters": {
-        "content": "## Download or review\nOpen **Download Invoice CSV** → **Binary** and download `data`. If the workflow ends at **Needs Manual Review**, use its status, validation flags, and document ID to inspect the invoice in FoliGrid. It creates a CSV only when the complete invoice passes all checks.\n\n[Workflow guide](https://github.com/foligrid/foligrid-integrations/blob/main/connectors/n8n/templates/WORKFLOW-GUIDE.md) · [Workflow image](https://raw.githubusercontent.com/foligrid/foligrid-integrations/main/connectors/n8n/templates/existing-invoice-to-csv.png)",
-        "width": 720,
-        "height": 275,
-        "color": 5
+        "content": "## Choose an existing invoice\nUse the document ID from FoliGrid. A blank or invalid ID stops here before the workflow contacts the API.",
+        "width": 860,
+        "height": 520,
+        "color": 7
       },
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        1070,
-        -270
+        -65,
+        10
+      ],
+      "id": "99fa036c-9fe9-5c30-9d57-4ea79607424a",
+      "name": "Choose an Existing Invoice"
+    },
+    {
+      "parameters": {
+        "content": "## Check every line\nOnly ready invoices with verified math, complete lines and no flags can proceed. Review any exception in FoliGrid.",
+        "width": 655,
+        "height": 760,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        810,
+        -70
+      ],
+      "id": "bbee0294-2213-5fb8-928f-58c572fb50dc",
+      "name": "Validate the Invoice for CSV"
+    },
+    {
+      "parameters": {
+        "content": "## Download the CSV\nEach line becomes one row. Formula-like text gets a leading apostrophe. Count the invoice total only once.",
+        "width": 575,
+        "height": 555,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1480,
+        -135
       ],
       "id": "bd3f9ae1-877a-41f3-9055-62c28948e4e5",
       "name": "Get the CSV or Review the Invoice"
